@@ -43,6 +43,8 @@ class Config:
         else:
             self.pie_home = None
 
+        # Settings resolved against the current directory (no PIE_HOME, relative value).
+        self.cwd_relative_settings: list[str] = []
         self.database_path = self._resolve_path(database_path, "PIE_DATABASE_PATH", "pie.db")
         self.notes_dir = self._resolve_path(notes_dir, "PIE_NOTES_DIR", "notes")
         self.reports_dir = self._resolve_path(reports_dir, "PIE_REPORTS_DIR", "reports")
@@ -82,7 +84,10 @@ class Config:
             return p
         if self.pie_home:
             return self.pie_home / p
-        return p
+        # Anchor to the current directory once, so later chdir calls cannot
+        # change where data is read, written or deleted.
+        self.cwd_relative_settings.append(env_var)
+        return Path.cwd() / p
 
     def ensure_dirs(self) -> None:
         """Create output directories if they don't exist."""

@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 
@@ -12,7 +10,6 @@ def _make_app() -> PIEApp:
     return PIEApp(Config(extractor_backend="fake"))
 
 
-@pytest.mark.xfail(strict=True, reason="generated_files.path is stored relative to the CWD")
 def test_purge_removes_note_after_cwd_change(monkeypatch, tmp_path):
     first, second = tmp_path / "first", tmp_path / "second"
     first.mkdir()
@@ -37,7 +34,6 @@ def test_purge_removes_note_after_cwd_change(monkeypatch, tmp_path):
     assert not note_path.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="purge unlinks legacy relative paths against the CWD")
 def test_purge_handles_legacy_relative_note_paths(monkeypatch, tmp_path):
     notes_dir = tmp_path / "data" / "notes"
     elsewhere = tmp_path / "elsewhere"
@@ -59,7 +55,6 @@ def test_purge_handles_legacy_relative_note_paths(monkeypatch, tmp_path):
     assert not note_path.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="relative settings stay relative to the CWD")
 def test_relative_settings_resolve_to_absolute_paths(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     cfg = Config()

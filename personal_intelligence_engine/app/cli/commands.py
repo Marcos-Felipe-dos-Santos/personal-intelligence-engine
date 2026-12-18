@@ -214,11 +214,11 @@ def doctor(deep: bool) -> None:
             click.echo(f"     - {warning}")
 
     configured_paths = {
-        "Database": config.database_path,
-        "Notes": config.notes_dir,
-        "Reports": config.reports_dir,
-        "Backups": config.backup_dir,
-        "Exports": config.export_dir,
+        "Database": (config.database_path, "PIE_DATABASE_PATH"),
+        "Notes": (config.notes_dir, "PIE_NOTES_DIR"),
+        "Reports": (config.reports_dir, "PIE_REPORTS_DIR"),
+        "Backups": (config.backup_dir, "PIE_BACKUP_DIR"),
+        "Exports": (config.export_dir, "PIE_EXPORT_DIR"),
     }
     relative_paths = []
 
@@ -226,8 +226,9 @@ def doctor(deep: bool) -> None:
     pie_home_display = str(config.pie_home) if config.pie_home else "not set — paths resolve from current directory"
     click.echo(f"PIE_HOME: {pie_home_display}")
     click.echo("Configured Paths:")
-    for label, path in configured_paths.items():
-        absolute_path, is_relative = _path_display(path)
+    for label, (path, env_var) in configured_paths.items():
+        absolute_path, _ = _path_display(path)
+        is_relative = env_var in config.cwd_relative_settings
         marker = " [relative]" if is_relative else ""
         click.echo(f"   {label}: {absolute_path}{marker}")
         if is_relative:
