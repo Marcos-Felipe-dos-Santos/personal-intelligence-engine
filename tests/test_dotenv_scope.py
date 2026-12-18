@@ -25,7 +25,6 @@ def _write_env(path: Path, **values: str) -> Path:
     return path
 
 
-@pytest.mark.xfail(strict=True, reason="load_environment does not exist; .env is loaded on import")
 def test_repo_env_ignored_when_pie_home_set(clean_env, tmp_path):
     home = tmp_path / "home"
     project_env = _write_env(tmp_path / "repo" / ".env", PIE_DATABASE_PATH=str(tmp_path / "elsewhere.db"))
@@ -37,7 +36,6 @@ def test_repo_env_ignored_when_pie_home_set(clean_env, tmp_path):
     assert Config().database_path == home.resolve() / "pie.db"
 
 
-@pytest.mark.xfail(strict=True, reason="load_environment does not exist; .env is loaded on import")
 def test_pie_home_env_file_is_loaded(clean_env, tmp_path):
     home = tmp_path / "home"
     home_env = _write_env(home / ".env", PIE_LOG_LEVEL="DEBUG")
@@ -49,7 +47,6 @@ def test_pie_home_env_file_is_loaded(clean_env, tmp_path):
     assert Config().log_level == "DEBUG"
 
 
-@pytest.mark.xfail(strict=True, reason="load_environment does not exist; .env is loaded on import")
 def test_pie_home_from_project_env_still_works(clean_env, tmp_path):
     home = tmp_path / "home"
     project_env = _write_env(tmp_path / "repo" / ".env", PIE_HOME=str(home))
@@ -60,7 +57,6 @@ def test_pie_home_from_project_env_still_works(clean_env, tmp_path):
     assert Config().pie_home == home.resolve()
 
 
-@pytest.mark.xfail(strict=True, reason="load_environment does not exist; .env is loaded on import")
 def test_dotenv_disabled_loads_nothing(clean_env, tmp_path):
     project_env = _write_env(tmp_path / "repo" / ".env", PIE_LOG_LEVEL="DEBUG")
     clean_env.setenv("PYTHON_DOTENV_DISABLED", "1")

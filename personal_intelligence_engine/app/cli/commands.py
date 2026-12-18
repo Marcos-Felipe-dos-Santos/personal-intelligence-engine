@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
 from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
-from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.config import Config, load_environment
 from personal_intelligence_engine.app.domain.types import EntryType
 from personal_intelligence_engine.app.evaluation.report import (
     render_extraction_evaluation_report,
@@ -101,6 +101,7 @@ def cli() -> None:
     A local-first engine for capturing, structuring, and
     projecting personal knowledge.
     """
+    load_environment()
 
 
 @cli.command()
