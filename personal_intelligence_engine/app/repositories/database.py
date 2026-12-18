@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.filesystem import restrict_to_owner
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,13 @@ class Database:
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
+            self._restrict_database_files()
         return self._conn
+
+    def _restrict_database_files(self) -> None:
+        """Tighten the database and its WAL files, including ones created before 0600 was enforced."""
+        for suffix in ("", "-wal", "-shm"):
+            restrict_to_owner(Path(f"{self._db_path}{suffix}"))
 
     def close(self) -> None:
         """Close the database connection."""
@@ -141,6 +148,7 @@ class Database:
         finally:
             target.close()
             source.close()
+        restrict_to_owner(Path(destination))
 
     @contextmanager
     def transaction(self) -> Iterator[None]:

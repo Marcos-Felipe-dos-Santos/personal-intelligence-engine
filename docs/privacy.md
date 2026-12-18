@@ -18,6 +18,10 @@ PIE is experimental software. Treat the local database, generated notes, generat
 | Database Backups | `backups/` (configurable) | ❌ No | Copies of SQLite database |
 | Data Exports | `exports/` (configurable) | ❌ No | Portable JSON and Markdown files |
 
+### File permissions (Linux/macOS)
+
+The `pie` CLI sets the process umask to `077`, so every file and directory it creates (database, WAL files, notes, reports, backups, exports) is readable by the owner only. When the database is opened, `pie.db`, `pie.db-wal` and `pie.db-shm` are set to `0600` even if an older version created them as `0644`; backups and exports are also set to `0600` when written. Directories created by older versions keep their mode: run `chmod -R go-rwx "$PIE_HOME"` once after upgrading. Windows ignores these POSIX modes; rely on the user profile ACLs there.
+
 ## Git Safety Rules
 
 Never commit real runtime data to Git:

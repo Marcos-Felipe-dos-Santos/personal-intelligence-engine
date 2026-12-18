@@ -9,6 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.filesystem import restrict_to_owner
 from personal_intelligence_engine.app.repositories.database import Database
 
 
@@ -91,6 +92,7 @@ class BackupExportService:
 
         with open(export_file, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
+        restrict_to_owner(export_file)
 
         return export_file
 
@@ -175,5 +177,6 @@ class BackupExportService:
 
         with open(export_file, "w", encoding="utf-8") as f:
             f.write(markdown_content)
+        restrict_to_owner(export_file)
 
         return export_file
