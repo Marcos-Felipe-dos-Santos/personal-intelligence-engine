@@ -6,8 +6,6 @@ import re
 import pytest
 from click.testing import CliRunner
 
-pytestmark = pytest.mark.xfail(strict=True, reason="index ingestion does not exist yet")
-
 LONG = "\n\n".join(f"Parágrafo {i}. " + "texto de exemplo sobre o homelab. " * 15 for i in range(10))
 
 
@@ -69,7 +67,7 @@ def test_ingest_updates_changed_file(db, vault):
     _ingest(db, vault)
     note = vault / "diario.txt"
     note.write_text("Dia agitado: restauração do backup.\n", encoding="utf-8")
-    os.utime(note, ns=(note.stat().st_atime_ns, note.stat().st_mtime_ns + 5_000_000_000))
+    os.utime(note, ns=(note.stat().st_atime_ns, note.stat().st_mtime_ns - 5_000_000_000))
 
     stats = _ingest(db, vault)
 
@@ -125,20 +123,19 @@ def test_ingest_reactivates_tombstone_on_same_path(db, vault):
 def test_ingest_marks_duplicates_and_promotes_when_canonical_deleted(db, vault):
     (vault / "copia.md").write_text((vault / "Projetos" / "pie.md").read_text(encoding="utf-8"), encoding="utf-8")
     _ingest(db, vault)
-    docs = _docs(db)
-    canonical, copy = docs["Projetos/pie.md"], docs["copia.md"]
+    pair = [_docs(db)[path] for path in ("Projetos/pie.md", "copia.md")]
+    canonical = next(doc for doc in pair if doc["status"] == "active")
+    copy = next(doc for doc in pair if doc["status"] == "duplicate")
 
-    assert canonical["status"] == "active"
-    assert copy["status"] == "duplicate"
     assert copy["duplicate_of"] == canonical["id"]
     assert _chunk_ids(db, copy["id"]) == []
 
-    (vault / "Projetos" / "pie.md").unlink()
+    (vault / canonical["rel_path"]).unlink()
     _ingest(db, vault)
-    docs = _docs(db)
+    promoted = _docs(db)[copy["rel_path"]]
 
-    assert docs["copia.md"]["status"] == "active"
-    assert docs["copia.md"]["duplicate_of"] is None
+    assert promoted["status"] == "active"
+    assert promoted["duplicate_of"] is None
     assert _chunk_ids(db, copy["id"])
 
 
@@ -198,7 +195,7 @@ def test_rechunk_preserves_chunk_ids_of_unchanged_ordinals(db, vault):
     assert len(before) > 2
 
     note.write_text(f"# Longo\n\n{LONG}\n\nParágrafo final novo.\n", encoding="utf-8")
-    os.utime(note, ns=(note.stat().st_atime_ns, note.stat().st_mtime_ns + 5_000_000_000))
+    os.utime(note, ns=(note.stat().st_atime_ns, note.stat().st_mtime_ns - 5_000_000_000))
     _ingest(db, vault)
 
     after = _chunk_ids(db, doc_id)

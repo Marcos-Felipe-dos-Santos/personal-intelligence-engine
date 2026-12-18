@@ -1170,5 +1170,11 @@ def export_markdown() -> None:
             app.close()
 
 
+# Command groups that live in their own modules (imported here so `cli` knows them).
+from personal_intelligence_engine.app.cli.index_commands import index_group  # noqa: E402
+
+cli.add_command(index_group)
+
+
 if __name__ == "__main__":
     cli()

@@ -206,6 +206,15 @@ pie search "review" --status needs_review
 
 A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto. Ela ignora acentos e maiúsculas (`acao` encontra `AÇÃO`), exige todas as palavras, trata a última como prefixo (`planej` encontra `planejamento`) e ordena resultados no resumo acima de projeto/tags e conteúdo. Se nada casar, cai na busca por trecho anterior, então pedaços de palavra continuam funcionando. Os resultados mostram um snippet curto e a origem do match. O índice é mantido automaticamente; `pie entries rebuild-search-index` o repara se necessário.
 
+#### Índice de documentos (notas e documentos)
+
+```bash
+pie index ingest ~/Sync/obsidian --source obsidian
+pie index stats
+```
+
+Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Syncthing) num `index.db` separado e reconstruível dentro do `PIE_HOME`. A ingestão é incremental: arquivos sem mudança são pulados, arquivos movidos mantêm o id do documento, apagados são marcados como apagados e cópias idênticas são guardadas uma vez. Temporários e conflitos do Syncthing, `.obsidian/`, arquivos ocultos e padrões de um `.pieignore` na raiz da pasta são ignorados; arquivos modificados nos últimos 30 segundos ficam para a próxima execução. Notas e documentos não passam por extração nem revisão (veja `docs/adr/0001-document-index-separate-from-journal.md`).
+
 #### Backup e Exportação
 
 ```bash

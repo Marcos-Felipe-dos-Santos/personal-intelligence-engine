@@ -1,0 +1,291 @@
+"""Incremental folder ingestion into index.db.
+
+One run:
+
+1. scan the folder (sources.folder.scan_folder);
+2. known paths: unchanged (mtime_ns, size) are skipped; otherwise the file is
+   hashed, and only a new hash re-parses and re-chunks it;
+3. new paths are reconciled only after the full scan, so moves are detected
+   no matter the walk order: a new path whose hash matches a document that
+   disappeared is a **move** (same document id, same chunks); a new path with
+   a tombstone (status 'deleted') reactivates it; anything else is added;
+4. documents whose path disappeared are marked 'deleted' and lose their chunks;
+5. duplicates (same content hash, same source) keep no chunks and point to
+   the canonical document; when the canonical one is deleted or changes, the
+   oldest duplicate is promoted and indexed.
+
+Chunks are upserted by (document_id, ordinal), so ids of unchanged ordinals
+stay stable for evidence spans already handed out. Vectors whose chunk hash
+no longer exists are removed at the end. Every run is recorded in ingest_runs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from personal_intelligence_engine.index.chunking import Chunk, chunk_document
+from personal_intelligence_engine.index.normalize import NORM_VERSION
+from personal_intelligence_engine.index.parsers import ParsedDocument
+from personal_intelligence_engine.index.parsers.markdown import parse_markdown
+from personal_intelligence_engine.index.parsers.text import decode_bytes, parse_text
+from personal_intelligence_engine.index.sources.folder import (
+    DEFAULT_MAX_BYTES,
+    DEFAULT_STABILITY_SECONDS,
+    ScannedFile,
+    scan_folder,
+)
+from personal_intelligence_engine.storage.sqlite import SQLiteDatabase
+
+_LIVE_STATUSES = ("active", "duplicate", "error")
+
+
+@dataclass
+class IngestStats:
+    run_id: int = 0
+    scanned: int = 0
+    added: int = 0
+    updated: int = 0
+    moved: int = 0
+    deleted: int = 0
+    skipped: int = 0
+    deferred: int = 0
+    errors: int = 0
+
+
+def ingest_folder(
+    db: SQLiteDatabase,
+    root: Path,
+    *,
+    source_name: str,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    stability_seconds: float = DEFAULT_STABILITY_SECONDS,
+    now: float | None = None,
+) -> IngestStats:
+    root = Path(root).resolve()
+    stats = IngestStats()
+    with db.transaction():
+        source_id = _ensure_source(db, source_name, root)
+        stats.run_id = db.execute(
+            "INSERT INTO ingest_runs (source_id, started_at, status) VALUES (?, ?, 'running');",
+            (source_id, _now()),
+        ).lastrowid
+    try:
+        _run(db, root, source_id, stats, max_bytes=max_bytes, stability_seconds=stability_seconds, now=now)
+    except Exception as exc:
+        _finish(db, stats, "error", error=f"{type(exc).__name__}: {exc}")
+        raise
+    _finish(db, stats, "ok")
+    return stats
+
+
+def _run(db, root, source_id, stats, *, max_bytes, stability_seconds, now) -> None:
+    scan = scan_folder(root, max_bytes=max_bytes, stability_seconds=stability_seconds, now=now)
+    stats.scanned, stats.skipped, stats.deferred = len(scan.files), scan.skipped, scan.deferred
+    rows = {row["rel_path"]: dict(row) for row in db.fetchall("SELECT * FROM documents WHERE source_id = ?;", (source_id,))}
+
+    new_files: list[tuple[ScannedFile, bytes, str]] = []
+    for rel_path, scanned in scan.files.items():
+        row = rows.get(rel_path)
+        if row is not None and row["status"] in _LIVE_STATUSES:
+            if row["mtime_ns"] == scanned.mtime_ns and row["size"] == scanned.size:
+                continue
+            data = scanned.path.read_bytes()
+            digest = _sha256(data)
+            with db.transaction():
+                if digest == row["content_hash"] and row["norm_version"] == NORM_VERSION:
+                    _touch(db, row["id"], scanned)
+                    continue
+                _store(db, source_id, row["id"], scanned, data, digest)
+            stats.updated += 1
+        else:
+            data = scanned.path.read_bytes()
+            new_files.append((scanned, data, _sha256(data)))
+
+    missing = [row for rel, row in rows.items() if row["status"] in _LIVE_STATUSES and rel not in scan.present]
+    missing_by_hash: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in missing:
+        missing_by_hash[row["content_hash"]].append(row)
+
+    for scanned, data, digest in new_files:
+        tombstone = rows.get(scanned.rel_path)
+        with db.transaction():
+            if missing_by_hash.get(digest):
+                moved = missing_by_hash[digest].pop(0)
+                missing.remove(moved)
+                if tombstone is not None:
+                    db.execute("DELETE FROM documents WHERE id = ?;", (tombstone["id"],))
+                db.execute(
+                    "UPDATE documents SET rel_path = ?, mtime_ns = ?, size = ?, updated_at = ? WHERE id = ?;",
+                    (scanned.rel_path, scanned.mtime_ns, scanned.size, _now(), moved["id"]),
+                )
+                stats.moved += 1
+                continue
+            if tombstone is not None:
+                doc_id = tombstone["id"]
+            else:
+                doc_id = db.execute(
+                    "INSERT INTO documents (source_id, rel_path, mime, content_hash, status) VALUES (?, ?, ?, ?, 'active');",
+                    (source_id, scanned.rel_path, scanned.mime, digest),
+                ).lastrowid
+            _store(db, source_id, doc_id, scanned, data, digest)
+        stats.added += 1
+
+    for row in missing:
+        with db.transaction():
+            db.execute("DELETE FROM chunks WHERE document_id = ?;", (row["id"],))
+            db.execute(
+                "UPDATE documents SET status = 'deleted', deleted_at = ?, duplicate_of = NULL, updated_at = ? WHERE id = ?;",
+                (_now(), _now(), row["id"]),
+            )
+        stats.deleted += 1
+
+    _resolve_duplicates(db, root, source_id, scan.files)
+    with db.transaction():
+        db.execute("DELETE FROM chunk_vectors WHERE chunk_hash NOT IN (SELECT hash FROM chunks);")
+
+
+def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, digest: str) -> None:
+    """Parse and chunk new content for a document, or mark it as a duplicate."""
+    text, encoding = decode_bytes(data)
+    parsed = _parse(text, scanned)
+    meta = {**parsed.meta, "encoding": encoding}
+    canonical = db.fetchone(
+        "SELECT id FROM documents WHERE source_id = ? AND content_hash = ? AND status = 'active' AND id != ? "
+        "ORDER BY id LIMIT 1;",
+        (source_id, digest, doc_id),
+    )
+    status = "duplicate" if canonical is not None else "active"
+    db.execute(
+        """
+        UPDATE documents
+        SET rel_path = ?, title = ?, mime = ?, content_hash = ?, norm_version = ?, mtime_ns = ?, size = ?,
+            meta_json = ?, status = ?, duplicate_of = ?, error = NULL, deleted_at = NULL, updated_at = ?
+        WHERE id = ?;
+        """,
+        (
+            scanned.rel_path,
+            parsed.title,
+            scanned.mime,
+            digest,
+            NORM_VERSION,
+            scanned.mtime_ns,
+            scanned.size,
+            json.dumps(meta, ensure_ascii=False),
+            status,
+            canonical["id"] if canonical is not None else None,
+            _now(),
+            doc_id,
+        ),
+    )
+    if status == "duplicate":
+        db.execute("DELETE FROM chunks WHERE document_id = ?;", (doc_id,))
+    else:
+        _upsert_chunks(db, doc_id, chunk_document(parsed))
+
+
+def _upsert_chunks(db, doc_id: int, chunks: list[Chunk]) -> None:
+    existing = {
+        row["ordinal"]: row for row in db.fetchall("SELECT * FROM chunks WHERE document_id = ?;", (doc_id,))
+    }
+    for chunk in chunks:
+        values = (chunk.text, chunk.heading_path, chunk.char_start, chunk.char_end, chunk.token_estimate, chunk.hash)
+        row = existing.get(chunk.ordinal)
+        if row is None:
+            db.execute(
+                "INSERT INTO chunks (document_id, ordinal, text, heading_path, char_start, char_end, token_estimate, hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                (doc_id, chunk.ordinal, *values),
+            )
+        elif tuple(row[k] for k in ("text", "heading_path", "char_start", "char_end", "token_estimate", "hash")) != values:
+            db.execute(
+                "UPDATE chunks SET text = ?, heading_path = ?, char_start = ?, char_end = ?, token_estimate = ?, hash = ? "
+                "WHERE id = ?;",
+                (*values, row["id"]),
+            )
+    db.execute("DELETE FROM chunks WHERE document_id = ? AND ordinal >= ?;", (doc_id, len(chunks)))
+
+
+def _resolve_duplicates(db, root: Path, source_id: int, files: dict[str, ScannedFile]) -> None:
+    """Re-point duplicates at a live canonical document, or promote the oldest one."""
+    duplicates = db.fetchall(
+        "SELECT * FROM documents WHERE source_id = ? AND status = 'duplicate' ORDER BY id;", (source_id,)
+    )
+    for dup in duplicates:
+        canonical = db.fetchone(
+            "SELECT id FROM documents WHERE source_id = ? AND content_hash = ? AND status = 'active' "
+            "ORDER BY id LIMIT 1;",
+            (source_id, dup["content_hash"]),
+        )
+        with db.transaction():
+            if canonical is not None:
+                if canonical["id"] != dup["duplicate_of"]:
+                    db.execute("UPDATE documents SET duplicate_of = ? WHERE id = ?;", (canonical["id"], dup["id"]))
+                continue
+            scanned = files.get(dup["rel_path"])
+            if scanned is None:  # not readable in this run (deferred); retry next run
+                continue
+            data = (root / dup["rel_path"]).read_bytes()
+            _store(db, source_id, dup["id"], scanned, data, _sha256(data))
+
+
+def _parse(text: str, scanned: ScannedFile) -> ParsedDocument:
+    if scanned.mime == "text/markdown":
+        return parse_markdown(text, filename=scanned.path.name)
+    return parse_text(text, filename=scanned.path.name)
+
+
+def _ensure_source(db, name: str, root: Path) -> int:
+    row = db.fetchone("SELECT id, kind, root FROM sources WHERE name = ?;", (name,))
+    if row is None:
+        return db.execute("INSERT INTO sources (kind, name, root) VALUES ('folder', ?, ?);", (name, str(root))).lastrowid
+    if row["kind"] != "folder":
+        raise ValueError(f"Source '{name}' is a {row['kind']} source, not a folder.")
+    if row["root"] != str(root):
+        # The same synced folder can live at a different path on another machine.
+        db.execute("UPDATE sources SET root = ? WHERE id = ?;", (str(root), row["id"]))
+    return row["id"]
+
+
+def _touch(db, doc_id: int, scanned: ScannedFile) -> None:
+    db.execute(
+        "UPDATE documents SET mtime_ns = ?, size = ? WHERE id = ?;", (scanned.mtime_ns, scanned.size, doc_id)
+    )
+
+
+def _finish(db, stats: IngestStats, status: str, *, error: str | None = None) -> None:
+    with db.transaction():
+        db.execute(
+            """
+            UPDATE ingest_runs
+            SET finished_at = ?, status = ?, scanned = ?, added = ?, updated = ?, moved = ?, deleted = ?,
+                skipped = ?, errors = ?, error = ?
+            WHERE id = ?;
+            """,
+            (
+                _now(),
+                status,
+                stats.scanned,
+                stats.added,
+                stats.updated,
+                stats.moved,
+                stats.deleted,
+                stats.skipped,
+                stats.errors,
+                error,
+                stats.run_id,
+            ),
+        )
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
