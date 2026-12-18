@@ -368,7 +368,7 @@ Notas:
 | `search_memory` | `query: str (1..200)`, `project?`, `entry_type?`, `top_k: int = 8 (≤20)` | `list[EntryHit]` (`structured_entry_id`, `raw_entry_id`, `entry_type`, `project`, `summary`, `validation_status`, `created_at`, `snippet`, `score`) |
 | `get_entry` | `structured_entry_id: str` | `Entry` (campos estruturados + `raw_content` ≤ 4.000 + `note_name` (só o nome do arquivo, sem a estrutura do home) + revisões resumidas) |
 | `list_entries` | `status?`, `project?`, `entry_type?`, `since?: date`, `limit: int = 20 (≤50)` | `list[EntrySummary]` |
-| `report` | `kind: daily\|weekly\|project\|decisions\|tasks`, `date?`, `project?` | `Report` (Markdown ≤ 12.000) — **gerado em memória**, sem gravar arquivo nem linha em `reports`. Hoje o serviço sempre grava arquivo [V] `services/report_service.py:56` e insere em `reports` [V] `:69`; exige o refactor do PR 13. |
+| `report` | `kind: daily\|weekly\|project\|decisions\|tasks`, `date?`, `project?` | `Report` (Markdown ≤ 12.000) — **grava como a CLI** (decisão de dez/2026): arquivo `.md`, linha em `reports` e audit `report_generated`, reutilizando o `ReportService` atual [V] `services/report_service.py:56` e `:69`. O refactor de separar renderização e persistência saiu do plano. |
 | `search_docs` | `query: str (1..200)`, `source?`, `top_k: int = 8 (≤20)` | `list[DocHit]` (formato da seção e) |
 | `get_chunk` | `chunk_id: int`, `context_chars: int = 0 (≤1000)` | `Chunk` (texto + evidence span) |
 
