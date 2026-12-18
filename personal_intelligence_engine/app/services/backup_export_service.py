@@ -9,8 +9,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from personal_intelligence_engine.app.config import Config
-from personal_intelligence_engine.app.filesystem import restrict_to_owner
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.storage.filesystem import restrict_to_owner
 
 
 class BackupExportService:

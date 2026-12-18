@@ -18,9 +18,9 @@ from personal_intelligence_engine.app.evaluation.report import (
     write_extraction_evaluation_report,
 )
 from personal_intelligence_engine.app.evaluation.runner import evaluate_extractor
-from personal_intelligence_engine.app.filesystem import apply_private_umask
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.storage.filesystem import apply_private_umask
 
 EXTRACTION_QUALITY_FIXTURES = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "extraction_quality_cases.json"
 

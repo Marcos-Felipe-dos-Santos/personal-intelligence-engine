@@ -10,8 +10,8 @@ from click.testing import CliRunner
 from personal_intelligence_engine.app.cli import commands
 from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.config import Config
-from personal_intelligence_engine.app.filesystem import apply_private_umask
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.storage.filesystem import apply_private_umask
 
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
 
