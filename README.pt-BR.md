@@ -204,16 +204,20 @@ pie search "pipeline" --project PIE
 pie search "review" --status needs_review
 ```
 
-A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto. Ela ignora acentos e maiúsculas (`acao` encontra `AÇÃO`), exige todas as palavras, trata a última como prefixo (`planej` encontra `planejamento`) e ordena resultados no resumo acima de projeto/tags e conteúdo. Se nada casar, cai na busca por trecho anterior, então pedaços de palavra continuam funcionando. Os resultados mostram um snippet curto e a origem do match. O índice é mantido automaticamente; `pie entries rebuild-search-index` o repara se necessário.
+A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto. Ela ignora acentos e maiúsculas (`acao` encontra `AÇÃO`), exige todas as palavras, trata a última como prefixo (`planej` encontra `planejamento`) e ordena resultados no resumo acima de projeto/tags e conteúdo. Se nada casar, cai na busca por trecho anterior, então pedaços de palavra continuam funcionando. Os resultados mostram um trecho em volta do primeiro match e a origem do match. O índice é mantido automaticamente; `pie entries rebuild-search-index` o repara se necessário.
 
 #### Índice de documentos (notas e documentos)
 
 ```bash
 pie index ingest ~/Sync/obsidian --source obsidian
 pie index stats
+pie index search "backup do servidor"
+pie index search "acao" --source obsidian --top-k 5
 ```
 
 Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Syncthing) num `index.db` separado e reconstruível dentro do `PIE_HOME`. A ingestão é incremental: arquivos sem mudança são pulados, arquivos movidos mantêm o id do documento, apagados são marcados como apagados e cópias idênticas são guardadas uma vez. Temporários e conflitos do Syncthing, `.obsidian/`, arquivos ocultos e padrões de um `.pieignore` na raiz da pasta são ignorados; arquivos modificados nos últimos 30 segundos ficam para a próxima execução. Notas e documentos não passam por extração nem revisão (veja `docs/adr/0001-document-index-separate-from-journal.md`).
+
+`pie index search` segue as mesmas regras de FTS5 da busca do diário (ignora acentos e maiúsculas, exige todas as palavras, trata a última como prefixo), dá mais peso a títulos que ao corpo e mostra, para cada resultado, a fonte, o arquivo, a seção e o evidence span: offsets de caracteres no texto normalizado do documento e um trecho em volta do match. Abre o `index.db` só para leitura e devolve no máximo 20 resultados.
 
 #### Backup e Exportação
 

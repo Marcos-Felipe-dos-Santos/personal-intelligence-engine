@@ -21,6 +21,7 @@ from personal_intelligence_engine.app.evaluation.runner import evaluate_extracto
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.storage.filesystem import apply_private_umask
+from personal_intelligence_engine.storage.fts import find_first_match, query_terms, snippet_window
 
 EXTRACTION_QUALITY_FIXTURES = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "extraction_quality_cases.json"
 
@@ -50,6 +51,15 @@ def _shorten(value: str, limit: int = 90) -> str:
     if len(preview) <= limit:
         return preview
     return f"{preview[: limit - 3]}..."
+
+
+def _match_snippet(content: str, query: str, limit: int = 120) -> str:
+    """One-line preview of `content` centred on the first word that matches `query`."""
+    preview = " ".join(content.split())
+    start, end = snippet_window(preview, find_first_match(preview, query_terms(query)), limit)
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(preview) else ""
+    return f"{prefix}{preview[start:end]}{suffix}"
 
 
 def _path_display(path: Path) -> tuple[str, bool]:
@@ -1089,7 +1099,7 @@ def search(
             click.echo(f"Validation:          {entry['validation_status']}")
             click.echo(f"Match Source:        {entry['match_source']}")
             click.echo(f"Summary:             {_shorten(entry['summary'])}")
-            click.echo(f"Snippet:             {_shorten(entry['raw_content'], limit=120)}")
+            click.echo(f"Snippet:             {_match_snippet(entry['raw_content'], query)}")
     except (ValidationError, ValueError, OSError) as exc:
         raise click.ClickException(_format_cli_error(exc)) from exc
     finally:

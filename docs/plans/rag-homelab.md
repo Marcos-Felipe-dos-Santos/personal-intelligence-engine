@@ -19,20 +19,20 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 
 | PR | Título | Branch | Status |
 |---|---|---|---|
-| 1 | `fix(config): anchor relative data paths to the startup directory` | `fix/absolute-data-paths` | pronto |
-| 2 | `fix(config): load .env explicitly and scope it to PIE_HOME` | `fix/scope-dotenv-to-pie-home` | pronto |
-| 3 | `fix(security): create personal data files as owner-only (0600)` | `fix/owner-only-permissions` | pronto (testes POSIX só no CI) |
-| 4 | `fix(db): take the write lock at transaction start` | `fix/begin-immediate` | pronto |
-| 5 | `fix(reprocess): preserve human edits, review decisions and add overrides` | `fix/reprocess-preserves-human-decisions` | pronto |
-| 6 | `perf(cli): import the Ollama adapter only when it is selected` | `perf/lazy-ollama-import` | pronto |
-| 7a | `build: require Python 3.13 and test on 3.13 and 3.14` | `build/python-313-floor` | pronto |
-| 7b | `build: add uv.lock and install CI dependencies from it` | `build/uv-lock` | pronto |
-| 8 | `feat(search): add SQL indexes and FTS5 to journal search` | `feat/journal-fts` | pronto |
-| 9 | `refactor(storage): move SQLite access to a config-free storage package` | `refactor/storage-database` | pronto |
-| 10 | `docs: sync project state after core fixes` | `docs/sync-project-state` | pronto |
-| 11 | `feat(index): add document index schema and Markdown/TXT chunker` | — | a fazer |
-| 12 | `feat(index): add pie ingest with incremental reconciliation` | — | a fazer |
-| 13 | `feat(index): add pie search-docs with FTS5 and evidence spans` | — | a fazer |
+| 1 | `fix(config): anchor relative data paths to the startup directory` | `fix/absolute-data-paths` | mergeado (#13) |
+| 2 | `fix(config): load .env explicitly and scope it to PIE_HOME` | `fix/scope-dotenv-to-pie-home` | mergeado (#14) |
+| 3 | `fix(security): create personal data files as owner-only (0600)` | `fix/owner-only-permissions` | mergeado (#15) |
+| 4 | `fix(db): take the write lock at transaction start` | `fix/begin-immediate` | mergeado (#16) |
+| 5 | `fix(reprocess): preserve human edits, review decisions and add overrides` | `fix/reprocess-preserves-human-decisions` | mergeado (#17) |
+| 6 | `perf(cli): import the Ollama adapter only when it is selected` | `perf/lazy-ollama-import` | mergeado (#18) |
+| 7a | `build: require Python 3.13 and test on 3.13 and 3.14` | `build/python-313-floor` | mergeado (#19) |
+| 7b | `build: add uv.lock and install CI dependencies from it` | `build/uv-lock` | mergeado (#20) |
+| 8 | `feat(search): add SQL indexes and FTS5 to journal search` | `feat/journal-fts` | mergeado (#22) |
+| 9 | `refactor(storage): move SQLite access to a config-free storage package` | `refactor/storage-database` | mergeado (#23) |
+| 10 | `docs: sync project state after core fixes` | `docs/sync-project-state` | mergeado (#24) |
+| 11 | `feat(index): add document index schema and Markdown/TXT chunker` | — | mergeado (#25) |
+| 12 | `feat(index): add pie ingest with incremental reconciliation` | — | mergeado (#26) |
+| 13 | `feat(index): add pie index search with FTS5 and evidence spans` | `feat/index-search-docs` | pronto |
 | 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | — | a fazer |
 | 15 | `feat(doctor): report index database and search index health` | — | a fazer |
 | 16 | `feat(audit): add MCP access log with HMAC queries and retention` | — | a fazer |
@@ -368,7 +368,7 @@ Notas:
 | `search_memory` | `query: str (1..200)`, `project?`, `entry_type?`, `top_k: int = 8 (≤20)` | `list[EntryHit]` (`structured_entry_id`, `raw_entry_id`, `entry_type`, `project`, `summary`, `validation_status`, `created_at`, `snippet`, `score`) |
 | `get_entry` | `structured_entry_id: str` | `Entry` (campos estruturados + `raw_content` ≤ 4.000 + `note_name` (só o nome do arquivo, sem a estrutura do home) + revisões resumidas) |
 | `list_entries` | `status?`, `project?`, `entry_type?`, `since?: date`, `limit: int = 20 (≤50)` | `list[EntrySummary]` |
-| `report` | `kind: daily\|weekly\|project\|decisions\|tasks`, `date?`, `project?` | `Report` (Markdown ≤ 12.000) — **gerado em memória**, sem gravar arquivo nem linha em `reports`. Hoje o serviço sempre grava arquivo [V] `services/report_service.py:56` e insere em `reports` [V] `:69`; exige o refactor do PR 13. |
+| `report` | `kind: daily\|weekly\|project\|decisions\|tasks`, `date?`, `project?` | `Report` (Markdown ≤ 12.000) — **grava como a CLI** (decisão de dez/2026): arquivo `.md`, linha em `reports` e audit `report_generated`, reutilizando o `ReportService` atual [V] `services/report_service.py:56` e `:69`. O refactor de separar renderização e persistência saiu do plano. |
 | `search_docs` | `query: str (1..200)`, `source?`, `top_k: int = 8 (≤20)` | `list[DocHit]` (formato da seção e) |
 | `get_chunk` | `chunk_id: int`, `context_chars: int = 0 (≤1000)` | `Chunk` (texto + evidence span) |
 
