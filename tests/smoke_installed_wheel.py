@@ -28,7 +28,8 @@ from personal_intelligence_engine.app.adapters.local_llm_extractor import _PROMP
 from personal_intelligence_engine.app.cli.commands import cli
 
 assert Path(config.__file__).resolve().is_relative_to(target), config.__file__
-assert len(list(config.Config().migrations_dir.glob("*.sql"))) == 5
+expected_migrations = int(sys.argv[2])
+assert len(list(config.Config().migrations_dir.glob("*.sql"))) == expected_migrations
 assert _PROMPT_PATH.is_file(), "Versioned LLM prompt missing from installed package"
 runner = CliRunner()
 for args in [
@@ -48,6 +49,9 @@ print("Installed wheel smoke passed: migrations, prompt, CLI, reports, backup, e
 '''
 
 
+_SOURCE_MIGRATIONS = Path(__file__).resolve().parents[1] / "personal_intelligence_engine" / "app" / "migrations"
+
+
 def main():
     wheel = Path(sys.argv[1]).resolve()
     if not wheel.is_file() or wheel.suffix != ".whl":
@@ -58,7 +62,9 @@ def main():
             [sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(target), str(wheel)],
             check=True,
         )
-        subprocess.run([sys.executable, "-I", "-c", SMOKE_CODE, str(target)], cwd=work, check=True)
+        # The installed package must ship every migration in the source tree.
+        expected = len(list(_SOURCE_MIGRATIONS.glob("*.sql")))
+        subprocess.run([sys.executable, "-I", "-c", SMOKE_CODE, str(target), str(expected)], cwd=work, check=True)
 
 
 if __name__ == "__main__":
