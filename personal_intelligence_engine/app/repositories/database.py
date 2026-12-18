@@ -162,7 +162,10 @@ class Database:
                 self._transaction_depth -= 1
             return
 
-        conn.execute("BEGIN;")
+        # IMMEDIATE takes the write lock now: in WAL mode a deferred transaction that
+        # reads and later writes gets SQLITE_BUSY at once, without waiting on the
+        # connection timeout (5 s by default in sqlite3.connect).
+        conn.execute("BEGIN IMMEDIATE;")
         self._transaction_depth = 1
         try:
             yield
