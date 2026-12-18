@@ -8,11 +8,38 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 
-# Load .env from project root if available
-_project_root = Path(__file__).resolve().parent.parent.parent
-_env_file = _project_root / ".env"
-if os.getenv("PYTHON_DOTENV_DISABLED") != "1" and _env_file.exists():
-    load_dotenv(_env_file)
+_PROJECT_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+
+
+def load_environment(project_env_file: Path | None = None) -> list[Path]:
+    """Load the .env files that apply to this process and return the files loaded.
+
+    Importing this module or building a Config never reads files; entry points
+    (the CLI) call this once. Values already in the environment always win.
+
+    - PIE_HOME set in the environment: only ``$PIE_HOME/.env`` is read; the
+      project .env is ignored, so a repository checkout cannot redirect data.
+    - PIE_HOME not set: the project .env is read (it may define PIE_HOME), then
+      ``$PIE_HOME/.env`` if PIE_HOME became defined.
+    - PYTHON_DOTENV_DISABLED=1: nothing is read.
+    """
+    if os.getenv("PYTHON_DOTENV_DISABLED") == "1":
+        return []
+
+    loaded: list[Path] = []
+    if not os.getenv("PIE_HOME"):
+        project_file = project_env_file or _PROJECT_ENV_FILE
+        if project_file.is_file():
+            load_dotenv(project_file)
+            loaded.append(project_file)
+
+    raw_home = os.getenv("PIE_HOME")
+    if raw_home:
+        home_file = Path(raw_home).expanduser() / ".env"
+        if home_file.is_file() and home_file not in loaded:
+            load_dotenv(home_file)
+            loaded.append(home_file)
+    return loaded
 
 
 class Config:

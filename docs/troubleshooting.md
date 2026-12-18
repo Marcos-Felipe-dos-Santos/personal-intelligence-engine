@@ -44,6 +44,12 @@ PIE_HOME=C:\path\to\private\pie-data
 
 With `PIE_HOME` set, `pie doctor` shows the resolved root and all paths underneath it. You can still override individual paths with absolute values in `.env` — absolute paths always take precedence over `PIE_HOME`.
 
+Which `.env` is read (the CLI loads it once at startup; values already in the environment always win):
+
+- `PIE_HOME` exported in the environment (recommended for servers and `ssh host pie ...`): only `$PIE_HOME/.env` is read. The repository `.env` is ignored, so a source checkout cannot redirect your data.
+- `PIE_HOME` not exported: the repository `.env` is read as before (it may define `PIE_HOME`), followed by `$PIE_HOME/.env` if one exists.
+- `PYTHON_DOTENV_DISABLED=1`: no `.env` file is read.
+
 If you choose not to set `PIE_HOME`, keep path configuration explicit as shown above and always run `pie` from the same working directory.
 
 ## Default FakeExtractor
