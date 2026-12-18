@@ -58,6 +58,14 @@ def _path_display(path: Path) -> tuple[str, bool]:
     return str(expanded.resolve()), not expanded.is_absolute()
 
 
+_PRESERVED_REASONS = {
+    "add_override": "add override",
+    "human_edit": "human edit",
+    "human_review": "human review",
+    "legacy_entry": "kept from entry created before overrides were stored",
+}
+
+
 def _render_projection_warning(result: dict) -> None:
     if result.get("warning"):
         click.echo(f"[WARNING] {result['warning']}")
@@ -836,6 +844,12 @@ def entries_reprocess(
 
             click.echo(f"Structured Entry ID: {entry_id}{mode_str}")
             _render_projection_warning(res)
+            preserved = res.get("preserved") or {}
+            if preserved:
+                details = ", ".join(
+                    f"{field} ({_PRESERVED_REASONS.get(reason, reason)})" for field, reason in preserved.items()
+                )
+                click.echo(f"  Preserved: {details}")
             if not has_changes:
                 click.echo("  No changes detected.")
                 click.echo("")

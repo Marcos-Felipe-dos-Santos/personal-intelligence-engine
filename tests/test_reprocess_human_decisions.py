@@ -3,7 +3,9 @@
 import json
 
 import pytest
+from click.testing import CliRunner
 
+from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 from personal_intelligence_engine.app.domain.types import EntryType
@@ -45,7 +47,6 @@ def _row(app, structured_id: str) -> dict:
     return data
 
 
-@pytest.mark.xfail(strict=True, reason="reprocess overwrites human edits")
 def test_reprocess_preserves_user_edited_summary(app, monkeypatch):
     created = app.add_entry("Decidi usar SQLite como fonte de verdade")
     sid = created["structured_entry_id"]
@@ -57,7 +58,6 @@ def test_reprocess_preserves_user_edited_summary(app, monkeypatch):
     assert _row(app, sid)["summary"] == "Decisão: SQLite é a fonte de verdade"
 
 
-@pytest.mark.xfail(strict=True, reason="add-time overrides are not persisted")
 def test_reprocess_reapplies_add_overrides(app, monkeypatch):
     created = app.add_entry("Registrar arquitetura", project="PIE", entry_type="decision", tags=["arq"])
     sid = created["structured_entry_id"]
@@ -72,7 +72,6 @@ def test_reprocess_reapplies_add_overrides(app, monkeypatch):
     assert row["summary"] == "Resumo do extrator"
 
 
-@pytest.mark.xfail(strict=True, reason="reprocess recomputes validation after human approval")
 def test_reprocess_keeps_human_approval(app, monkeypatch):
     created = app.add_entry("Nota aprovada manualmente")
     sid = created["structured_entry_id"]
@@ -84,7 +83,6 @@ def test_reprocess_keeps_human_approval(app, monkeypatch):
     assert _row(app, sid)["validation_status"] == "valid"
 
 
-@pytest.mark.xfail(strict=True, reason="reprocess recomputes validation after human rejection")
 def test_reprocess_keeps_human_rejection(app, monkeypatch):
     created = app.add_entry("Nota rejeitada manualmente")
     sid = created["structured_entry_id"]
@@ -96,7 +94,6 @@ def test_reprocess_keeps_human_rejection(app, monkeypatch):
     assert _row(app, sid)["validation_status"] == "invalid"
 
 
-@pytest.mark.xfail(strict=True, reason="retry drops add-time overrides")
 def test_retry_applies_add_overrides(app, monkeypatch):
     def failing_extract(self, content):
         raise RuntimeError("extractor offline")
@@ -114,7 +111,6 @@ def test_retry_applies_add_overrides(app, monkeypatch):
     assert "arq" in row["tags"]
 
 
-@pytest.mark.xfail(strict=True, reason="reprocess overwrites project of entries created before overrides were stored")
 def test_reprocess_legacy_entry_keeps_current_project_and_tags(app, monkeypatch):
     created = app.add_entry("Entrada antiga", project="PIE", tags=["arq"])
     sid = created["structured_entry_id"]
@@ -129,7 +125,6 @@ def test_reprocess_legacy_entry_keeps_current_project_and_tags(app, monkeypatch)
     assert "arq" in row["tags"]
 
 
-@pytest.mark.xfail(strict=True, reason="dry run does not report preserved fields")
 def test_reprocess_dry_run_reports_preserved_fields(app, monkeypatch):
     created = app.add_entry("Decidi usar SQLite", project="PIE")
     sid = created["structured_entry_id"]
@@ -140,3 +135,19 @@ def test_reprocess_dry_run_reports_preserved_fields(app, monkeypatch):
 
     assert result["preserved"] == {"project": "add_override", "summary": "human_edit"}
     assert result["comparison"]["summary"]["after"] == "Resumo humano"
+
+
+def test_cli_dry_run_shows_preserved_fields(monkeypatch, tmp_path):
+    monkeypatch.setenv("PIE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("PIE_EXTRACTOR_BACKEND", "fake")
+    runner = CliRunner()
+    added = runner.invoke(cli, ["add", "Decidi usar SQLite", "--project", "PIE", "--tag", "arq"])
+    assert added.exit_code == 0, added.output
+    sid = next(line.split()[-1] for line in added.output.splitlines() if "Structured ID:" in line)
+
+    _extractor_returns(monkeypatch)
+    result = runner.invoke(cli, ["entries", "reprocess", sid, "--dry-run"])
+
+    assert result.exit_code == 0, result.output
+    assert "Preserved: project (add override), tags (add override)" in result.output
+    assert "Project: 'PIE' -> -" not in result.output

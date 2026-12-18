@@ -10,16 +10,19 @@ from typing import Any
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
+    ExtractionResult,
     StructuredEntryRevision,
 )
 from personal_intelligence_engine.app.domain.types import (
     LOW_CONFIDENCE_THRESHOLD,
     AuditAction,
     AuditStatus,
+    EntryType,
 )
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.revisions_repository import RevisionsRepository
+from personal_intelligence_engine.app.services import curation
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
@@ -65,20 +68,26 @@ class ReprocessService:
         raw_entry_id = structured["raw_entry_id"]
         raw_content = structured["raw_content"]
 
-        # Re-run extraction
-        extraction = self.extraction.extract(raw_content)
-
-        # Validate result
-        validation_status = "valid"
-        if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
-            validation_status = "needs_review"
-
         # Determine old tags
         try:
             old_payload = json.loads(structured.get("structured_json") or "{}")
         except (json.JSONDecodeError, TypeError):
             old_payload = {}
         old_tags = old_payload.get("tags") or []
+
+        # Re-run extraction, then keep what humans decided (overrides, edits, review)
+        extraction, preserved = self._preserve_curation(
+            structured, self.extraction.extract(raw_content), old_tags
+        )
+
+        # Validate result; a human approval/rejection is never recomputed
+        human_review = self._has_human_review(raw_entry_id)
+        validation_status = "valid"
+        if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
+            validation_status = "needs_review"
+        if human_review and validation_status != structured["validation_status"]:
+            validation_status = structured["validation_status"]
+            preserved["validation_status"] = curation.HUMAN_REVIEW
 
         new_payload_str = extraction.to_structured_json()
         new_tags = extraction.tags
@@ -103,6 +112,7 @@ class ReprocessService:
                 "raw_entry_id": raw_entry_id,
                 "comparison": comparison,
                 "has_changes": has_changes,
+                "preserved": preserved,
                 "dry_run": True,
             }
 
@@ -169,7 +179,7 @@ class ReprocessService:
 
             # Update raw entry status
             raw_status = "processed"
-            if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
+            if extraction.confidence < LOW_CONFIDENCE_THRESHOLD and not human_review:
                 raw_status = "needs_review"
             self.entries_repo.update_raw_entry_status(raw_entry_id, raw_status, updated_at)
 
@@ -220,9 +230,65 @@ class ReprocessService:
             "raw_entry_id": raw_entry_id,
             "comparison": comparison,
             "has_changes": has_changes,
+            "preserved": preserved,
             "dry_run": False,
             **projection,
         }
+
+    def _preserve_curation(
+        self,
+        structured: dict[str, Any],
+        extraction: ExtractionResult,
+        old_tags: list[str],
+    ) -> tuple[ExtractionResult, dict[str, str]]:
+        """Reapply add-time overrides and keep human-edited fields; report what was kept and why."""
+        extracted = extraction
+        preserved: dict[str, str] = {}
+        overrides = curation.decode_overrides(structured.get("raw_metadata_json"))
+
+        if overrides is None:
+            # Created before overrides were stored: the current project, type and tags
+            # may have come from the user, so keep them (conservative).
+            updates: dict[str, Any] = {}
+            if structured["project"] is not None:
+                updates["project"] = structured["project"]
+            updates["entry_type"] = EntryType(structured["entry_type"])
+            updates["tags"] = curation.merge_tags(list(old_tags), list(extraction.tags))
+            extraction = extraction.model_copy(update=updates)
+            reason = curation.LEGACY_ENTRY
+        else:
+            extraction = curation.apply_overrides(extraction, **overrides)
+            reason = curation.ADD_OVERRIDE
+
+        for field in ("project", "entry_type", "tags"):
+            if getattr(extraction, field) != getattr(extracted, field):
+                preserved[field] = reason
+
+        human_fields = self._human_edited_fields(structured["structured_entry_id"])
+        updates = {}
+        for field in human_fields:
+            current = structured[field]
+            value = EntryType(current) if field == "entry_type" else current
+            if getattr(extraction, field) != value:
+                updates[field] = value
+                preserved[field] = curation.HUMAN_EDIT
+        if updates:
+            extraction = extraction.model_copy(update=updates)
+        return extraction, preserved
+
+    def _human_edited_fields(self, structured_entry_id: str) -> list[str]:
+        fields: list[str] = []
+        for revision in self.revisions_repo.list_revisions_for_structured_entry(structured_entry_id):
+            if revision.actor != "user":
+                continue
+            for field in json.loads(revision.changed_fields_json):
+                if field in curation.HUMAN_EDITABLE_FIELDS and field not in fields:
+                    fields.append(field)
+        return fields
+
+    def _has_human_review(self, raw_entry_id: str) -> bool:
+        decisions = {AuditAction.REVIEW_APPROVED, AuditAction.REVIEW_REJECTED}
+        return any(log.action in decisions for log in self.audit.get_logs_for_entry(raw_entry_id))
 
     def _extractor_method(self) -> str:
         if self.config.extractor_backend == "ollama":
