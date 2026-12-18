@@ -226,6 +226,8 @@ Indexes Markdown and text files from a folder (for example one synced by Syncthi
 
 `pie index search` uses the same FTS5 rules as the journal search (accents and case ignored, all words required, last word as a prefix), ranks headings above body text, and shows for each hit the source, file, section and evidence span: character offsets into the normalized document text plus a snippet around the match. It opens `index.db` read-only and returns at most 20 results.
 
+`pie evaluate retrieval QUESTIONS.json [--corpus FOLDER] [--json]` measures document search: for each question it runs the query through a naive word-by-word LIKE baseline and through FTS5, and reports recall@5, MRR@10 and latency per question category. With `--corpus` it indexes the folder into a temporary index that is deleted afterwards; without it, it reads `index.db`. A synthetic pt-BR set (40 notes, 30 questions) lives in `tests/fixtures/rag_eval/`, and the test suite fails if FTS5 drops below 0.8 recall@5 on its lexical or accent questions. Keep a questions file built from your own notes outside the repository.
+
 #### Backup and Export
 
 ```bash

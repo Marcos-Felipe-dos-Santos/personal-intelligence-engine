@@ -6,12 +6,14 @@ journal Config and the index package; the index itself never imports `app`.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import click
 
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.index.database import open_index_database
+from personal_intelligence_engine.index.evaluation import EvaluationReport, evaluate, evaluate_corpus, load_questions
 from personal_intelligence_engine.index.ingest import ingest_folder
 from personal_intelligence_engine.index.search import DEFAULT_TOP_K, MAX_TOP_K, search_docs
 from personal_intelligence_engine.index.sources.folder import DEFAULT_MAX_BYTES, DEFAULT_STABILITY_SECONDS
@@ -148,3 +150,53 @@ def index_search(query: str, source_name: str | None, top_k: int) -> None:
     if result.truncated:
         click.echo("")
         click.echo("Results were cut to keep the output short; refine the query or lower --top-k.")
+
+
+@click.command(name="retrieval")
+@click.argument("questions_file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--corpus",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Index this folder into a temporary index (deleted afterwards) instead of using index.db.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print the full report as JSON.")
+def evaluate_retrieval(questions_file: Path, corpus: Path | None, as_json: bool) -> None:
+    """Measure document search (recall@5, MRR@10, latency) for LIKE and FTS5 on QUESTIONS_FILE."""
+    config = Config()
+    try:
+        questions = load_questions(questions_file)
+        if corpus is not None:
+            work_dir = config.index_database_path.parent
+            work_dir.mkdir(parents=True, exist_ok=True)
+            report = evaluate_corpus(corpus, questions, work_dir=work_dir)
+        else:
+            if not config.index_database_path.exists():
+                raise click.ClickException(
+                    f"No index yet at {config.index_database_path}. Run 'pie index ingest' or pass --corpus."
+                )
+            conn = connect_readonly(config.index_database_path)
+            try:
+                report = evaluate(conn, questions)
+            finally:
+                conn.close()
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
+        return
+    _print_report(report, len(questions))
+
+
+def _print_report(report: EvaluationReport, total: int) -> None:
+    click.echo(f"Retrieval evaluation: {total} questions, recall@{report.k}, MRR@{report.mrr_k}")
+    click.echo("")
+    click.echo(f"{'method':<8}{'category':<12}{'n':>4}  {'recall':>7}  {'MRR':>6}")
+    for method, result in report.methods.items():
+        rows = [*result.by_category.items(), ("all", result.overall)]
+        for category, metrics in rows:
+            click.echo(f"{method:<8}{category:<12}{metrics.count:>4}  {metrics.recall:>7.2f}  {metrics.mrr:>6.2f}")
+    click.echo("")
+    for method, result in report.methods.items():
+        click.echo(f"latency {method}: p50 {result.latency_ms_p50:.2f} ms, p95 {result.latency_ms_p95:.2f} ms")
