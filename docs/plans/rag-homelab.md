@@ -32,8 +32,8 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 10 | `docs: sync project state after core fixes` | `docs/sync-project-state` | mergeado (#24) |
 | 11 | `feat(index): add document index schema and Markdown/TXT chunker` | — | mergeado (#25) |
 | 12 | `feat(index): add pie ingest with incremental reconciliation` | — | mergeado (#26) |
-| 13 | `feat(index): add pie index search with FTS5 and evidence spans` | `feat/index-search-docs` | pronto |
-| 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | — | a fazer |
+| 13 | `feat(index): add pie index search with FTS5 and evidence spans` | `feat/index-search-docs` | mergeado (#27) |
+| 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | `test/retrieval-eval` | pronto — baseline sintético: FTS5 recall@5 1,00 (literais e acento), 0,00 (paráfrases); LIKE 1,00 / 0,00 / 0,00 |
 | 15 | `feat(doctor): report index database and search index health` | — | a fazer |
 | 16 | `feat(audit): add MCP access log with HMAC queries and retention` | — | a fazer |
 | 17 | `feat(mcp): add stdio MCP server with access audit` | — | a fazer |

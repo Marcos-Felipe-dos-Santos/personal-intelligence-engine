@@ -219,6 +219,8 @@ Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Sy
 
 `pie index search` segue as mesmas regras de FTS5 da busca do diário (ignora acentos e maiúsculas, exige todas as palavras, trata a última como prefixo), dá mais peso a títulos que ao corpo e mostra, para cada resultado, a fonte, o arquivo, a seção e o evidence span: offsets de caracteres no texto normalizado do documento e um trecho em volta do match. Abre o `index.db` só para leitura e devolve no máximo 20 resultados.
 
+`pie evaluate retrieval PERGUNTAS.json [--corpus PASTA] [--json]` mede a busca de documentos: para cada pergunta, roda a consulta num baseline ingênuo (LIKE palavra por palavra) e no FTS5, e mostra recall@5, MRR@10 e latência por categoria de pergunta. Com `--corpus`, indexa a pasta num índice temporário que é apagado no fim; sem ele, lê o `index.db`. Um conjunto sintético em português (40 notas, 30 perguntas) fica em `tests/fixtures/rag_eval/`, e a suíte de testes falha se o FTS5 cair abaixo de 0,8 de recall@5 nas perguntas literais ou com acento. Guarde fora do repositório o arquivo de perguntas feito a partir das suas próprias notas.
+
 #### Backup e Exportação
 
 ```bash

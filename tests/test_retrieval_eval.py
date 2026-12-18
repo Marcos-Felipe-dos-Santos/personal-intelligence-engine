@@ -16,8 +16,6 @@ FIXTURES = Path(__file__).parent / "fixtures" / "rag_eval"
 CORPUS = FIXTURES / "corpus"
 QUESTIONS = FIXTURES / "questions.json"
 
-_missing = pytest.mark.xfail(reason="retrieval evaluation not implemented yet (PR 14)", strict=True)
-
 
 def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
@@ -49,7 +47,6 @@ def test_synthetic_questions_are_well_formed():
     assert len(list(CORPUS.rglob("*.*"))) == 40
 
 
-@_missing
 def test_metrics():
     from personal_intelligence_engine.index.evaluation import mrr_at, recall_at
 
@@ -60,7 +57,6 @@ def test_metrics():
     assert recall_at([], 5) == 0.0
 
 
-@_missing
 def test_load_questions_rejects_malformed_files(tmp_path):
     from personal_intelligence_engine.index.evaluation import load_questions
 
@@ -84,7 +80,6 @@ def report(tmp_path_factory):
     return evaluate_corpus(CORPUS, load_questions(QUESTIONS), work_dir=tmp_path_factory.mktemp("eval"))
 
 
-@_missing
 def test_fts_meets_the_floor_on_lexical_and_accent_questions(report):
     fts = report.methods["fts"]
     assert fts.by_category["lexical"].recall >= 0.8
@@ -92,7 +87,6 @@ def test_fts_meets_the_floor_on_lexical_and_accent_questions(report):
     assert fts.overall.count == 30
 
 
-@_missing
 def test_fts_beats_like_where_accents_differ(report):
     like, fts = report.methods["like"], report.methods["fts"]
     assert like.by_category["accent"].recall < fts.by_category["accent"].recall
@@ -102,7 +96,6 @@ def test_fts_beats_like_where_accents_differ(report):
     assert fts.latency_ms_p95 >= fts.latency_ms_p50 >= 0
 
 
-@_missing
 def test_report_serializes_to_json(report):
     data = json.loads(json.dumps(report.as_dict()))
     assert set(data["methods"]) == {"like", "fts"}
@@ -111,7 +104,6 @@ def test_report_serializes_to_json(report):
     assert data["mrr_k"] == 10
 
 
-@_missing
 def test_evaluation_module_does_not_import_the_journal_app():
     code = (
         "import sys, personal_intelligence_engine.index.evaluation; "
@@ -122,7 +114,6 @@ def test_evaluation_module_does_not_import_the_journal_app():
     assert completed.stdout.strip() == "[]"
 
 
-@_missing
 def test_cli_evaluate_retrieval_on_a_corpus(monkeypatch, tmp_path):
     from personal_intelligence_engine.app.cli.commands import cli
 
