@@ -835,7 +835,7 @@ class PIEApp:
 
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days_old)).isoformat()
         with self.db.transaction():
-            count, failed_files = self.entries_repo.purge_deleted_entries(cutoff)
+            count, failed_files = self.entries_repo.purge_deleted_entries(cutoff, notes_dir=self.config.notes_dir)
             self.audit.log(
                 AuditLogCreate(
                     action=AuditAction.ENTRIES_PURGED,

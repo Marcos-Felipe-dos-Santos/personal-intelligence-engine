@@ -12,7 +12,8 @@ def test_no_pie_home_keeps_cwd_behavior(monkeypatch):
     monkeypatch.delenv("PIE_HOME", raising=False)
     cfg = Config()
     assert cfg.pie_home is None
-    assert cfg.database_path == Path("pie.db")
+    assert cfg.database_path == Path.cwd() / "pie.db"
+    assert "PIE_DATABASE_PATH" in cfg.cwd_relative_settings
 
 
 def test_pie_home_resolves_paths_under_root(tmp_path):
