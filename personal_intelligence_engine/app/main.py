@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
-from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor, OllamaClient
 from personal_intelligence_engine.app.adapters.markdown_writer import MarkdownWriter
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import (
@@ -40,6 +40,10 @@ from personal_intelligence_engine.app.services.markdown_service import MarkdownS
 from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.app.services.reprocess_service import ReprocessService
 from personal_intelligence_engine.app.services.validation_service import ValidationService
+
+if TYPE_CHECKING:
+    # Optional adapter: imported only when the ollama backend is selected.
+    from personal_intelligence_engine.app.adapters.local_llm_extractor import OllamaClient
 
 
 class PIEApp:
@@ -93,6 +97,8 @@ class PIEApp:
             return FakeExtractor()
 
         if self.config.extractor_backend == "ollama":
+            from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
             return LocalLLMExtractor(
                 base_url=self.config.ollama_base_url,
                 model=self.config.ollama_model,
@@ -1009,6 +1015,8 @@ def check_extractor_backend(
         }
 
     if config.extractor_backend == "ollama":
+        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
         try:
             extractor = LocalLLMExtractor(
                 base_url=config.ollama_base_url,

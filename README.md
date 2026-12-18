@@ -270,7 +270,7 @@ pie entries reprocess --status needs_review
 
 ### Optional Local LLM Extraction
 
-PIE uses the deterministic `FakeExtractor` by default. It does not require Ollama, cloud APIs, or any external service.
+PIE uses the deterministic `FakeExtractor` by default. It does not require Ollama, cloud APIs, or any external service. The Ollama adapter is optional and is only imported when `PIE_EXTRACTOR_BACKEND=ollama` is selected.
 
 To keep the default behavior:
 
