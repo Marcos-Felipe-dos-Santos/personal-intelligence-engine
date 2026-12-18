@@ -950,6 +950,21 @@ def entries_rebuild_note(structured_entry_id: str) -> None:
             app.close()
 
 
+@entries.command(name="rebuild-search-index")
+def entries_rebuild_search_index() -> None:
+    """Rebuild the full-text search index from the database (repair only; it is kept in sync automatically)."""
+    app: PIEApp | None = None
+    try:
+        app = PIEApp()
+        count = app.rebuild_search_index()
+        click.echo(f"[OK] Search index rebuilt: {count} entries indexed.")
+    except (ValidationError, ValueError, OSError) as exc:
+        raise click.ClickException(_format_cli_error(exc)) from exc
+    finally:
+        if app is not None:
+            app.close()
+
+
 @entries.command(name="delete")
 @click.argument("structured_entry_id")
 @click.option("--yes", "-y", "force", is_flag=True, help="Skip confirmation prompt.")

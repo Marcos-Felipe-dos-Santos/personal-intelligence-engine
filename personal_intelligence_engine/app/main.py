@@ -795,6 +795,10 @@ class PIEApp:
             results.append(entry)
         return results
 
+    def rebuild_search_index(self) -> int:
+        """Rebuild the journal full-text index from the database; return indexed entries."""
+        return self.entries_repo.rebuild_search_index()
+
     # --- Delete / Restore / Purge ---
 
     def delete_entry(self, structured_entry_id: str) -> dict:

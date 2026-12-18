@@ -204,7 +204,7 @@ pie search "pipeline" --project PIE
 pie search "review" --status needs_review
 ```
 
-A busca procura texto no conteúdo bruto, resumo, projeto e JSON estruturado (incluindo tags). Os resultados mostram um snippet curto e a origem do match.
+A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto. Ela ignora acentos e maiúsculas (`acao` encontra `AÇÃO`), exige todas as palavras, trata a última como prefixo (`planej` encontra `planejamento`) e ordena resultados no resumo acima de projeto/tags e conteúdo. Se nada casar, cai na busca por trecho anterior, então pedaços de palavra continuam funcionando. Os resultados mostram um snippet curto e a origem do match. O índice é mantido automaticamente; `pie entries rebuild-search-index` o repara se necessário.
 
 #### Backup e Exportação
 
