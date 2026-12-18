@@ -1,6 +1,6 @@
 """Tests for daily report generation."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,7 @@ def _get_entry_date(app, entry_id: str) -> str:
     if structured:
         parsed = datetime.fromisoformat(structured.created_at)
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
         from zoneinfo import ZoneInfo
         local_tz = ZoneInfo(app.config.local_timezone)
         return parsed.astimezone(local_tz).date().isoformat()
@@ -96,14 +96,14 @@ class TestDailyReport:
             app,
             raw_id="raw-local-previous-day",
             structured_id="structured-local-previous-day",
-            created_at=datetime(2026, 5, 10, 2, 30, tzinfo=timezone.utc).isoformat(),
+            created_at=datetime(2026, 5, 10, 2, 30, tzinfo=UTC).isoformat(),
             summary="Synthetic entry that is still May 9 in Sao Paulo.",
         )
         _insert_structured_entry_at(
             app,
             raw_id="raw-local-current-day",
             structured_id="structured-local-current-day",
-            created_at=datetime(2026, 5, 10, 12, 0, tzinfo=timezone.utc).isoformat(),
+            created_at=datetime(2026, 5, 10, 12, 0, tzinfo=UTC).isoformat(),
             summary="Synthetic entry that is May 10 in Sao Paulo.",
         )
 

@@ -1,6 +1,6 @@
 """Tests for report decisions and report tasks CLI commands."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -9,7 +9,7 @@ from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.domain.schemas import RawEntry, StructuredEntry
 from personal_intelligence_engine.app.domain.types import EntryStatus, EntryType, ValidationStatus
 
-_NOW = datetime(2026, 6, 14, 10, 0, tzinfo=timezone.utc).isoformat()
+_NOW = datetime(2026, 6, 14, 10, 0, tzinfo=UTC).isoformat()
 
 
 def _configure_temp_env(monkeypatch, work_dir) -> None:

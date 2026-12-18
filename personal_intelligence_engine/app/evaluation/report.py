@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from personal_intelligence_engine.app.evaluation.runner import ExtractionEvaluationRun
@@ -22,7 +22,7 @@ def render_extraction_evaluation_report(
     generated_at: datetime | None = None,
 ) -> str:
     """Render an extraction evaluation run as Markdown."""
-    timestamp = generated_at or datetime.now(timezone.utc)
+    timestamp = generated_at or datetime.now(UTC)
     passed = run.passed_count
     failed = run.fixture_count - run.passed_count
 
