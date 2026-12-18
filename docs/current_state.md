@@ -30,7 +30,8 @@ The future Assistant Layer is documented but not implemented. There is no RAG, e
 - `pie entries reprocess <structured_entry_id>` applies safe reprocessing for one entry.
 - `pie entries reprocess --status <status> --dry-run` previews batch reprocessing by status.
 - `pie entries reprocess --status <status> --limit <n>` applies batch reprocessing with per-entry transactions.
-- `pie search "<query>"` runs local textual search across stored entries.
+- `pie search "<query>"` runs FTS5 full-text search (accent- and case-insensitive, ranked) with a substring fallback.
+- `pie entries rebuild-search-index` repairs the full-text index (normally kept in sync by triggers).
 - `pie review list` lists entries waiting for human review.
 - `pie review show <structured_entry_id>` shows one review entry.
 - `pie review approve <structured_entry_id>` approves a review entry.
@@ -94,6 +95,9 @@ The future Assistant Layer is documented but not implemented. There is no RAG, e
 - Atomic SQL migrations with version recording and foreign-key verification before commit.
 - Explicit stale-note warnings after committed writes, and atomic replacement of Markdown files.
 - Controlled test and recovery checklist: [test_readiness.pt-BR.md](test_readiness.pt-BR.md).
+- Owner-only (0600) data files, BEGIN IMMEDIATE write transactions, CWD-independent data paths, PIE_HOME-scoped `.env`.
+- Reprocessing that preserves add-time overrides, human edits and review decisions.
+- `uv.lock` with Python 3.13+; config-free `storage` layer with read-only connections.
 
 ## Partially Prepared But Not Implemented
 
@@ -104,7 +108,7 @@ The future Assistant Layer is documented but not implemented. There is no RAG, e
 
 - Polished UX for longer real-world usage sessions.
 - External integrations such as calendar, email, messaging, ActivityWatch, Wakapi, MCP, or browser automation.
-- RAG, embeddings, vector database, semantic search, or model benchmarking.
+- Document index, MCP server, embeddings or hybrid search (planned in [rag-homelab.md](plans/rag-homelab.md)).
 - Voice input/output, local UI, dashboard, or mobile app.
 - Autonomous actions or external write actions.
 
