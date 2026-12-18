@@ -8,6 +8,8 @@ jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
 
     strategy:
       fail-fast: false
@@ -26,26 +28,26 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating v10 tag is published)
 
-      - name: Install project
-        run: python -m pip install -e ".[dev]"
+      - name: Install locked dependencies
+        run: uv sync --frozen --extra dev
 
       - name: SQLite capabilities
-        run: python -c "import sqlite3; c = sqlite3.connect(':memory:'); print('sqlite', sqlite3.sqlite_version, 'load_extension', hasattr(c, 'enable_load_extension'))"
+        run: uv run --frozen python -c "import sqlite3; c = sqlite3.connect(':memory:'); print('sqlite', sqlite3.sqlite_version, 'load_extension', hasattr(c, 'enable_load_extension'))"
 
       - name: Ruff
-        run: ruff check .
+        run: uv run --frozen ruff check .
 
       - name: Pytest
-        run: python -m pytest -q
+        run: uv run --frozen python -m pytest -q
 
       - name: Compile
-        run: python -m compileall personal_intelligence_engine
+        run: uv run --frozen python -m compileall personal_intelligence_engine
 
       - name: Build wheel
-        run: python -m pip wheel . --no-deps --wheel-dir dist
+        run: uv build --wheel --out-dir dist
 
       - name: Smoke installed wheel outside checkout
-        run: python -c "import pathlib, subprocess, sys; subprocess.run([sys.executable, 'tests/smoke_installed_wheel.py', str(next(pathlib.Path('dist').glob('*.whl')))], check=True)"
+        run: uv run --frozen --with pip python -c "import pathlib, subprocess, sys; subprocess.run([sys.executable, 'tests/smoke_installed_wheel.py', str(next(pathlib.Path('dist').glob('*.whl')))], check=True)"
