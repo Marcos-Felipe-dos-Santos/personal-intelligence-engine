@@ -6,7 +6,7 @@ Wires together config, database, repositories, services, and adapters.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
@@ -187,7 +187,7 @@ class PIEApp:
                 self.entries_repo.update_raw_entry_status(
                     raw.id,
                     EntryStatus.ERROR.value,
-                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(UTC).isoformat(),
                 )
                 self.audit.log(
                     AuditLogCreate(
@@ -496,7 +496,7 @@ class PIEApp:
                 "message": "Entry is not in review; it is already processed or valid.",
             }
 
-        updated_at = datetime.now(timezone.utc).isoformat()
+        updated_at = datetime.now(UTC).isoformat()
         with self.db.transaction():
             self.entries_repo.mark_review_entry_approved(
                 structured_entry_id=row["structured_entry_id"],
@@ -536,7 +536,7 @@ class PIEApp:
                 "message": "Entry is not in review; it is already processed, valid, or invalid.",
             }
 
-        updated_at = datetime.now(timezone.utc).isoformat()
+        updated_at = datetime.now(UTC).isoformat()
         with self.db.transaction():
             self.entries_repo.mark_review_entry_rejected(
                 structured_entry_id=row["structured_entry_id"],
@@ -615,7 +615,7 @@ class PIEApp:
         payload["entry_type"] = new_entry_type.value
         new_structured_json = json.dumps(payload, ensure_ascii=False)
 
-        updated_at = datetime.now(timezone.utc).isoformat()
+        updated_at = datetime.now(UTC).isoformat()
 
         # Snapshots must not contain raw content (enforced by schema validator)
         before_dict = {
@@ -799,7 +799,7 @@ class PIEApp:
 
     def delete_entry(self, structured_entry_id: str) -> dict:
         """Soft-delete an entry by structured entry ID."""
-        deleted_at = datetime.now(timezone.utc).isoformat()
+        deleted_at = datetime.now(UTC).isoformat()
         with self.db.transaction():
             raw_entry_id = self.entries_repo.soft_delete_entry(structured_entry_id, deleted_at)
             if raw_entry_id is None:
@@ -846,7 +846,7 @@ class PIEApp:
         """Permanently delete entries that were soft-deleted more than N days ago."""
         from datetime import timedelta
 
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days_old)).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(days=days_old)).isoformat()
         with self.db.transaction():
             count, failed_files = self.entries_repo.purge_deleted_entries(cutoff, notes_dir=self.config.notes_dir)
             self.audit.log(

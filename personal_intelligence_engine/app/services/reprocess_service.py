@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from personal_intelligence_engine.app.config import Config
@@ -130,7 +130,7 @@ class ReprocessService:
             "updated_at": structured.get("updated_at") or structured["created_at"],
         }
 
-        updated_at = datetime.now(timezone.utc).isoformat()
+        updated_at = datetime.now(UTC).isoformat()
 
         after_dict = {
             "id": structured["structured_entry_id"],

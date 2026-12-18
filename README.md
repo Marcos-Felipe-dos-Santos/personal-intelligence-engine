@@ -1,7 +1,7 @@
 # PIE — Personal Intelligence Engine
 
 ![CI](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml/badge.svg)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)
+![Python](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 A **local-first** engine for capturing, structuring, and projecting personal knowledge.
@@ -12,7 +12,7 @@ PIE captures unstructured text entries, extracts structured data, validates it, 
 
 PIE Core is experimental alpha software with a local CLI workflow for capture, human review, search, reports, and recovery. It is ready to begin a controlled pilot with synthetic data. The Assistant Layer is not implemented yet.
 
-Local validation on Windows with Python 3.13 passed **405 tests**, Ruff, compilation, and an installed-wheel smoke test outside the repository. CI is configured for Windows and Ubuntu with Python 3.10 through 3.13. A real Ollama model and the seven-day pilot still need validation. Start with the [controlled test checklist (Portuguese)](docs/test_readiness.pt-BR.md).
+Local validation on Windows with Python 3.13 passed **405 tests**, Ruff, compilation, and an installed-wheel smoke test outside the repository. CI is configured for Windows and Ubuntu with Python 3.13 and 3.14. A real Ollama model and the seven-day pilot still need validation. Start with the [controlled test checklist (Portuguese)](docs/test_readiness.pt-BR.md).
 
 ## Privacy First
 
@@ -36,7 +36,7 @@ PIE can store sensitive personal data in local SQLite databases, generated Markd
 
 ### Installation
 
-Requires Python 3.10 or later. On Windows, installation includes `tzdata` for IANA timezones. Create the virtual environment on the current machine; recreate environments copied from another installation.
+Requires Python 3.13 or later (Debian 13 ships 3.13). Python 3.15 is not supported yet because `onnxruntime`, needed by the planned local embeddings, has no 3.15 wheels. On Windows, installation includes `tzdata` for IANA timezones. Create the virtual environment on the current machine; recreate environments copied from another installation.
 
 ```bash
 # Clone the repository

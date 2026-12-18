@@ -90,7 +90,7 @@ The future Assistant Layer is documented but not implemented. There is no RAG, e
 - Remote Ollama URL blocking by default (`PIE_ALLOW_REMOTE_OLLAMA` override).
 - Backup/export commands.
 - Synthetic extraction quality fixtures, deterministic scoring, runner, Markdown report, and CLI.
-- CI matrix for Windows/Ubuntu and Python 3.10–3.13: tests, Ruff, compileall, wheel build and installed-wheel smoke.
+- CI matrix for Windows/Ubuntu and Python 3.13–3.14: tests, Ruff, compileall, wheel build and installed-wheel smoke.
 - Atomic SQL migrations with version recording and foreign-key verification before commit.
 - Explicit stale-note warnings after committed writes, and atomic replacement of Markdown files.
 - Controlled test and recovery checklist: [test_readiness.pt-BR.md](test_readiness.pt-BR.md).

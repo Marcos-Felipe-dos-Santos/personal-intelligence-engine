@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -91,8 +91,8 @@ class ReportService:
         """Fetch structured entries whose UTC timestamps fall within a local date range."""
         local_start = datetime.combine(start_date, time.min, tzinfo=self._local_timezone)
         local_end = datetime.combine(end_date, time.max, tzinfo=self._local_timezone)
-        utc_start = local_start.astimezone(timezone.utc)
-        utc_end = local_end.astimezone(timezone.utc)
+        utc_start = local_start.astimezone(UTC)
+        utc_end = local_end.astimezone(UTC)
 
         candidates: list[StructuredEntry] = []
         current_date = utc_start.date()
@@ -118,8 +118,8 @@ class ReportService:
         """Parse an ISO timestamp and normalize it to UTC."""
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
-        return parsed.astimezone(timezone.utc)
+            return parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
 
     def _render_daily_report(self, date_str: str, entries: list[StructuredEntry]) -> str:
         """Render a daily report as Markdown."""
