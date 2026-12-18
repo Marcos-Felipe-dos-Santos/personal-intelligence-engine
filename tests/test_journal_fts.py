@@ -33,21 +33,18 @@ def _ids(results: list[dict]) -> set[str]:
     return {row["structured_entry_id"] for row in results}
 
 
-@pytest.mark.xfail(strict=True, reason="LIKE search does not ignore accents")
 def test_search_matches_without_accents(app):
     created = app.add_entry("Decisão: ação imediata no backup do servidor")
 
     assert created["structured_entry_id"] in _ids(app.search_entries("acao"))
 
 
-@pytest.mark.xfail(strict=True, reason="SQLite LIKE is case-insensitive only for ASCII")
 def test_search_is_case_insensitive_for_non_ascii(app):
     created = app.add_entry("AÇÃO URGENTE no servidor de arquivos")
 
     assert created["structured_entry_id"] in _ids(app.search_entries("ação"))
 
 
-@pytest.mark.xfail(strict=True, reason="no FTS index yet")
 def test_search_ranks_summary_and_tags_above_raw_content(app):
     # Created first, so a date-ordered search would list it last.
     in_project = app.add_entry("Configurar backup noturno", project="homelab")
@@ -62,13 +59,11 @@ def test_search_ranks_summary_and_tags_above_raw_content(app):
     assert results[0]["match_source"] == "project"
 
 
-@pytest.mark.xfail(strict=True, reason="no FTS triggers yet")
 def test_fts_triggers_exist_after_all_migrations(app):
     rows = app.db.fetchall("SELECT name FROM sqlite_master WHERE type = 'trigger';")
     assert {row["name"] for row in rows} >= _FTS_TRIGGERS
 
 
-@pytest.mark.xfail(strict=True, reason="no FTS table to backfill yet")
 def test_migration_006_backfills_existing_entries(tmp_path):
     partial = tmp_path / "migrations_until_005"
     partial.mkdir()
@@ -88,7 +83,6 @@ def test_migration_006_backfills_existing_entries(tmp_path):
     assert count == 2
 
 
-@pytest.mark.xfail(strict=True, reason="rebuild_search_index does not exist yet")
 def test_rebuild_search_index_restores_rows(app):
     created = app.add_entry("Indice de busca reconstruido")
     app.db.execute("DELETE FROM entries_fts;")

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from pathlib import Path
 
 from personal_intelligence_engine.app.domain.schemas import (
@@ -13,6 +15,44 @@ from personal_intelligence_engine.app.domain.schemas import (
 from personal_intelligence_engine.app.repositories.database import Database
 
 _log = logging.getLogger(__name__)
+
+_WORD_RE = re.compile(r"\w+")
+
+
+def build_fts_query(query: str) -> str | None:
+    """Turn free text into a safe FTS5 MATCH expression, or None if it has no words.
+
+    Each word is quoted, so FTS5 operators typed by the user (OR, NEAR, -, ^, :)
+    are treated as text. Words are ANDed and the last one is a prefix match, so
+    an unfinished word still finds results.
+    """
+    terms = _WORD_RE.findall(query)
+    if not terms:
+        return None
+    quoted = [f'"{term}"' for term in terms]
+    quoted[-1] += "*"
+    return " ".join(quoted)
+
+
+def _fold(text: str) -> str:
+    """Lowercase and strip accents, matching what the unicode61 tokenizer indexes."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
+
+
+def _fts_match_source(row: dict, terms: list[str]) -> str:
+    """Report the highest-weighted field that contains a query term (same labels as the LIKE search)."""
+    fields = (
+        ("summary", row.get("summary")),
+        ("project", row.get("project")),
+        ("structured_json", row.pop("fts_tags", None)),
+        ("raw_content", row.get("raw_content")),
+    )
+    for label, value in fields:
+        folded = _fold(value or "")
+        if any(term in folded for term in terms):
+            return label
+    return "unknown"
 
 
 class EntriesRepository:
@@ -337,15 +377,30 @@ class EntriesRepository:
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
-        """Search non-deleted entries by text across raw content, summary, project, and structured_json."""
-        like_pattern = f"%{query}%"
-        clauses = [
-            "(r.content LIKE ? OR s.summary LIKE ? OR s.project LIKE ? OR s.structured_json LIKE ?)",
-            "s.deleted_at IS NULL",
-            "r.deleted_at IS NULL",
-        ]
-        params: list[str | int] = [like_pattern, like_pattern, like_pattern, like_pattern]
+        """Search non-deleted entries: FTS5 ranked search first, substring (LIKE) fallback.
 
+        FTS5 ignores accents and case (unicode61 remove_diacritics 2) and ranks
+        summary > project/tags > raw content. When it finds nothing, or the query
+        has no word characters, the previous substring search runs, so partial
+        words ("ipelin" -> "pipeline") still match.
+        """
+        filters, filter_params = self._search_filters(entry_type, project, validation_status)
+        match_query = build_fts_query(query)
+        if match_query is not None:
+            rows = self._search_fts(match_query, filters, filter_params, limit)
+            if rows:
+                terms = [_fold(term) for term in _WORD_RE.findall(query)]
+                for row in rows:
+                    row["match_source"] = _fts_match_source(row, terms)
+                return rows
+        return self._search_like(query, filters, filter_params, limit)
+
+    @staticmethod
+    def _search_filters(
+        entry_type: str | None, project: str | None, validation_status: str | None
+    ) -> tuple[list[str], list[str]]:
+        clauses = ["s.deleted_at IS NULL", "r.deleted_at IS NULL"]
+        params: list[str] = []
         if entry_type is not None:
             clauses.append("s.entry_type = ?")
             params.append(entry_type)
@@ -355,6 +410,40 @@ class EntriesRepository:
         if validation_status is not None:
             clauses.append("s.validation_status = ?")
             params.append(validation_status)
+        return clauses, params
+
+    def _search_fts(self, match_query: str, filters: list[str], params: list[str], limit: int) -> list[dict]:
+        where = " AND ".join(["entries_fts MATCH ?", *filters])
+        sql = f"""
+            SELECT
+                s.id              AS structured_entry_id,
+                s.raw_entry_id    AS raw_entry_id,
+                s.entry_type      AS entry_type,
+                s.project         AS project,
+                s.summary         AS summary,
+                s.confidence      AS confidence,
+                s.structured_json AS structured_json,
+                s.validation_status AS validation_status,
+                s.created_at      AS created_at,
+                r.content         AS raw_content,
+                entries_fts.tags  AS fts_tags
+            FROM entries_fts
+            JOIN structured_entries s ON s.id = entries_fts.structured_entry_id
+            JOIN raw_entries r ON r.id = s.raw_entry_id
+            WHERE {where}
+            ORDER BY bm25(entries_fts, 0.0, 3.0, 2.0, 2.0, 1.0), s.created_at DESC
+            LIMIT ?;
+        """
+        rows = self._db.fetchall(sql, (match_query, *params, limit))
+        return [dict(row) for row in rows]
+
+    def _search_like(self, query: str, filters: list[str], filter_params: list[str], limit: int) -> list[dict]:
+        like_pattern = f"%{query}%"
+        clauses = [
+            "(r.content LIKE ? OR s.summary LIKE ? OR s.project LIKE ? OR s.structured_json LIKE ?)",
+            *filters,
+        ]
+        params: list[str | int] = [like_pattern, like_pattern, like_pattern, like_pattern, *filter_params]
 
         where = "WHERE " + " AND ".join(clauses)
 
@@ -386,6 +475,26 @@ class EntriesRepository:
         params_full = [like_pattern, like_pattern, like_pattern, like_pattern] + params + [limit]
         rows = self._db.fetchall(sql, tuple(params_full))
         return [dict(row) for row in rows]
+
+    def rebuild_search_index(self) -> int:
+        """Repopulate entries_fts from the journal tables; return the number of indexed entries."""
+        with self._db.transaction():
+            self._db.execute("DELETE FROM entries_fts;")
+            self._db.execute(
+                """
+                INSERT INTO entries_fts (structured_entry_id, summary, project, tags, content)
+                SELECT
+                    s.id,
+                    s.summary,
+                    coalesce(s.project, ''),
+                    (SELECT coalesce(group_concat(value, ' '), '') FROM json_each(s.structured_json, '$.tags')),
+                    r.content
+                FROM structured_entries s
+                JOIN raw_entries r ON r.id = s.raw_entry_id;
+                """
+            )
+        row = self._db.fetchone("SELECT COUNT(*) AS n FROM entries_fts;")
+        return int(row["n"]) if row is not None else 0
 
     # --- Generated Files ---
 

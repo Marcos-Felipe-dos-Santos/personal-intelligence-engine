@@ -81,7 +81,8 @@ def test_doctor_does_not_apply_pending_migrations(tmp_path, monkeypatch):
     monkeypatch.setenv("PIE_HOME", str(tmp_path))
     result = CliRunner().invoke(cli, ["doctor"])
     assert result.exit_code == 0, result.output
-    assert "Pending migrations (4)" in result.output
+    pending = len(list(Config().migrations_dir.glob("*.sql"))) - 1
+    assert f"Pending migrations ({pending})" in result.output
     with sqlite3.connect(tmp_path / "pie.db") as conn:
         assert conn.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 1
         assert "deleted_at" not in {row[1] for row in conn.execute("PRAGMA table_info(raw_entries);")}

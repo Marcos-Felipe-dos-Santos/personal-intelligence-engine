@@ -211,7 +211,7 @@ pie search "pipeline" --project PIE
 pie search "review" --status needs_review
 ```
 
-Search looks for text in raw content, summary, project, and structured JSON (including tags). Results show a short snippet and the match source.
+Search uses a SQLite FTS5 index over summary, project, tags and raw content. It ignores accents and case (`acao` finds `AÇÃO`), requires all words, treats the last word as a prefix (`planej` finds `planejamento`), and ranks summary matches above project/tags and raw content. If nothing matches, it falls back to the previous substring search, so word fragments still work. Results show a short snippet and the match source. The index is kept in sync automatically; `pie entries rebuild-search-index` repairs it if needed.
 
 #### Backup and Export
 
