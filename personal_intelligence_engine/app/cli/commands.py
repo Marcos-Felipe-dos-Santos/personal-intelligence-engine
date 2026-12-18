@@ -11,14 +11,14 @@ import click
 from pydantic import ValidationError
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
-from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
-from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.config import Config, load_environment
 from personal_intelligence_engine.app.domain.types import EntryType
 from personal_intelligence_engine.app.evaluation.report import (
     render_extraction_evaluation_report,
     write_extraction_evaluation_report,
 )
 from personal_intelligence_engine.app.evaluation.runner import evaluate_extractor
+from personal_intelligence_engine.app.filesystem import apply_private_umask
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
 
@@ -56,6 +56,14 @@ def _path_display(path: Path) -> tuple[str, bool]:
     """Return absolute path text and whether the configured path was relative."""
     expanded = path.expanduser()
     return str(expanded.resolve()), not expanded.is_absolute()
+
+
+_PRESERVED_REASONS = {
+    "add_override": "add override",
+    "human_edit": "human edit",
+    "human_review": "human review",
+    "legacy_entry": "kept from entry created before overrides were stored",
+}
 
 
 def _render_projection_warning(result: dict) -> None:
@@ -101,6 +109,8 @@ def cli() -> None:
     A local-first engine for capturing, structuring, and
     projecting personal knowledge.
     """
+    apply_private_umask()
+    load_environment()
 
 
 @cli.command()
@@ -214,11 +224,11 @@ def doctor(deep: bool) -> None:
             click.echo(f"     - {warning}")
 
     configured_paths = {
-        "Database": config.database_path,
-        "Notes": config.notes_dir,
-        "Reports": config.reports_dir,
-        "Backups": config.backup_dir,
-        "Exports": config.export_dir,
+        "Database": (config.database_path, "PIE_DATABASE_PATH"),
+        "Notes": (config.notes_dir, "PIE_NOTES_DIR"),
+        "Reports": (config.reports_dir, "PIE_REPORTS_DIR"),
+        "Backups": (config.backup_dir, "PIE_BACKUP_DIR"),
+        "Exports": (config.export_dir, "PIE_EXPORT_DIR"),
     }
     relative_paths = []
 
@@ -226,8 +236,9 @@ def doctor(deep: bool) -> None:
     pie_home_display = str(config.pie_home) if config.pie_home else "not set — paths resolve from current directory"
     click.echo(f"PIE_HOME: {pie_home_display}")
     click.echo("Configured Paths:")
-    for label, path in configured_paths.items():
-        absolute_path, is_relative = _path_display(path)
+    for label, (path, env_var) in configured_paths.items():
+        absolute_path, _ = _path_display(path)
+        is_relative = env_var in config.cwd_relative_settings
         marker = " [relative]" if is_relative else ""
         click.echo(f"   {label}: {absolute_path}{marker}")
         if is_relative:
@@ -313,6 +324,8 @@ def _build_evaluation_extractor(backend: str):
         return FakeExtractor()
 
     if normalized_backend == "ollama":
+        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
         config = Config(extractor_backend="ollama")
         return LocalLLMExtractor(
             base_url=config.ollama_base_url,
@@ -836,6 +849,12 @@ def entries_reprocess(
 
             click.echo(f"Structured Entry ID: {entry_id}{mode_str}")
             _render_projection_warning(res)
+            preserved = res.get("preserved") or {}
+            if preserved:
+                details = ", ".join(
+                    f"{field} ({_PRESERVED_REASONS.get(reason, reason)})" for field, reason in preserved.items()
+                )
+                click.echo(f"  Preserved: {details}")
             if not has_changes:
                 click.echo("  No changes detected.")
                 click.echo("")

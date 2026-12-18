@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
-from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor, OllamaClient
 from personal_intelligence_engine.app.adapters.markdown_writer import MarkdownWriter
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
-    ExtractionResult,
     RawEntry,
     RawEntryCreate,
     StructuredEntryRevision,
@@ -34,12 +33,17 @@ from personal_intelligence_engine.app.repositories.reports_repository import Rep
 from personal_intelligence_engine.app.repositories.revisions_repository import RevisionsRepository
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.backup_export_service import BackupExportService
+from personal_intelligence_engine.app.services.curation import apply_overrides, decode_overrides, encode_overrides
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
 from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.app.services.reprocess_service import ReprocessService
 from personal_intelligence_engine.app.services.validation_service import ValidationService
+
+if TYPE_CHECKING:
+    # Optional adapter: imported only when the ollama backend is selected.
+    from personal_intelligence_engine.app.adapters.local_llm_extractor import OllamaClient
 
 
 class PIEApp:
@@ -93,6 +97,8 @@ class PIEApp:
             return FakeExtractor()
 
         if self.config.extractor_backend == "ollama":
+            from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
             return LocalLLMExtractor(
                 base_url=self.config.ollama_base_url,
                 model=self.config.ollama_model,
@@ -133,7 +139,13 @@ class PIEApp:
         # 1. Ingest raw entry. This is committed before extraction so raw input
         # is preserved if a configured extractor fails.
         with self.db.transaction():
-            raw = self.ingestion.ingest(RawEntryCreate(content=text, source=source))
+            raw = self.ingestion.ingest(
+                RawEntryCreate(
+                    content=text,
+                    source=source,
+                    metadata_json=encode_overrides(project, entry_type, tags),
+                )
+            )
 
             self.audit.log(
                 AuditLogCreate(
@@ -153,7 +165,8 @@ class PIEApp:
         raw = self.entries_repo.get_retry_candidate(raw_entry_id)
         if raw is None:
             raise ValueError(f"No recoverable raw entry found for ID '{raw_entry_id}'.")
-        return self._process_raw_entry(raw)
+        overrides = decode_overrides(raw.metadata_json) or {}
+        return self._process_raw_entry(raw, **overrides)
 
     def _process_raw_entry(
         self,
@@ -191,7 +204,7 @@ class PIEApp:
             raise
 
         # 2b. Apply user-provided overrides (project, entry_type, tags)
-        extraction = self._apply_overrides(
+        extraction = apply_overrides(
             extraction,
             project=project,
             entry_type=entry_type,
@@ -835,7 +848,7 @@ class PIEApp:
 
         cutoff = (datetime.now(UTC) - timedelta(days=days_old)).isoformat()
         with self.db.transaction():
-            count, failed_files = self.entries_repo.purge_deleted_entries(cutoff)
+            count, failed_files = self.entries_repo.purge_deleted_entries(cutoff, notes_dir=self.config.notes_dir)
             self.audit.log(
                 AuditLogCreate(
                     action=AuditAction.ENTRIES_PURGED,
@@ -927,54 +940,6 @@ class PIEApp:
         return None
 
     @staticmethod
-    def _apply_overrides(
-        extraction: ExtractionResult,
-        *,
-        project: str | None = None,
-        entry_type: str | None = None,
-        tags: list[str] | None = None,
-    ) -> ExtractionResult:
-        """Apply user-provided overrides to an extraction result.
-
-        - ``project`` replaces the extracted project (if provided).
-        - ``entry_type`` replaces the extracted entry type (if provided).
-        - ``tags`` are merged with extracted tags, preserving order and
-          removing duplicates.
-        - Confidence is **never** changed.
-
-        Args:
-            extraction: The original extraction result.
-            project: Optional project name override.
-            entry_type: Optional entry type name (must be a valid EntryType value).
-            tags: Optional user-supplied tags to merge.
-
-        Returns:
-            A new ExtractionResult with overrides applied.
-        """
-        updates: dict = {}
-
-        if project is not None:
-            updates["project"] = project
-
-        if entry_type is not None:
-            updates["entry_type"] = EntryType(entry_type)
-
-        if tags:
-            seen: set[str] = set()
-            merged: list[str] = []
-            for tag in list(extraction.tags) + list(tags):
-                normalized = tag.strip().lower()
-                if normalized and normalized not in seen:
-                    seen.add(normalized)
-                    merged.append(normalized)
-            updates["tags"] = merged
-
-        if not updates:
-            return extraction
-
-        return extraction.model_copy(update=updates)
-
-    @staticmethod
     def _format_review_entry(row: dict) -> dict:
         """Convert a review query row into CLI-friendly data."""
         tags = []
@@ -1050,6 +1015,8 @@ def check_extractor_backend(
         }
 
     if config.extractor_backend == "ollama":
+        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
         try:
             extractor = LocalLLMExtractor(
                 base_url=config.ollama_base_url,

@@ -314,7 +314,8 @@ class EntriesRepository:
                 s.validation_status AS validation_status,
                 s.created_at      AS created_at,
                 s.updated_at      AS updated_at,
-                r.content         AS raw_content
+                r.content         AS raw_content,
+                r.metadata_json   AS raw_metadata_json
             FROM structured_entries s
             JOIN raw_entries r ON r.id = s.raw_entry_id
             WHERE s.id = ?
@@ -514,7 +515,7 @@ class EntriesRepository:
         self._db.commit()
         return raw_entry_id
 
-    def purge_deleted_entries(self, before_date: str) -> tuple[int, list[str]]:
+    def purge_deleted_entries(self, before_date: str, notes_dir: Path | None = None) -> tuple[int, list[str]]:
         """Permanently delete entries that were soft-deleted before the given date.
 
         Deletes structured_entries, then raw_entries (respecting FK order).
@@ -546,6 +547,9 @@ class EntriesRepository:
         failed_filenames: list[str] = []
         for row in path_rows:
             file_path = Path(row["path"])
+            if not file_path.is_absolute() and notes_dir is not None:
+                # Legacy records stored paths relative to the CWD at creation time.
+                file_path = notes_dir / file_path.name
             try:
                 file_path.unlink(missing_ok=True)
             except OSError:
