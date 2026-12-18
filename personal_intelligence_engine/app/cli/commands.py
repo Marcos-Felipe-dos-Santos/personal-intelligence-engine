@@ -11,7 +11,6 @@ import click
 from pydantic import ValidationError
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
-from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.types import EntryType
 from personal_intelligence_engine.app.evaluation.report import (
@@ -313,6 +312,8 @@ def _build_evaluation_extractor(backend: str):
         return FakeExtractor()
 
     if normalized_backend == "ollama":
+        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
+
         config = Config(extractor_backend="ollama")
         return LocalLLMExtractor(
             base_url=config.ollama_base_url,
