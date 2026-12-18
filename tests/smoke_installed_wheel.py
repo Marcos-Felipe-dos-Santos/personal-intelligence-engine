@@ -30,6 +30,15 @@ from personal_intelligence_engine.app.cli.commands import cli
 assert Path(config.__file__).resolve().is_relative_to(target), config.__file__
 expected_migrations = int(sys.argv[2])
 assert len(list(config.Config().migrations_dir.glob("*.sql"))) == expected_migrations
+from personal_intelligence_engine.index.database import INDEX_MIGRATIONS_DIR, open_index_database
+
+expected_index_migrations = int(sys.argv[3])
+assert Path(INDEX_MIGRATIONS_DIR).resolve().is_relative_to(target), INDEX_MIGRATIONS_DIR
+assert len(list(INDEX_MIGRATIONS_DIR.glob("*.sql"))) == expected_index_migrations
+index_db = open_index_database(Path.cwd() / "index-smoke.db")
+index_db.run_migrations()
+assert index_db.pending_migrations() == []
+index_db.close()
 assert _PROMPT_PATH.is_file(), "Versioned LLM prompt missing from installed package"
 runner = CliRunner()
 for args in [
@@ -45,11 +54,12 @@ for args in [
 ]:
     result = runner.invoke(cli, args)
     assert result.exit_code == 0, (args, result.output, result.exception)
-print("Installed wheel smoke passed: migrations, prompt, CLI, reports, backup, export and evaluation.")
+print("Installed wheel smoke passed: migrations, index schema, prompt, CLI, reports, backup, export and evaluation.")
 '''
 
 
 _SOURCE_MIGRATIONS = Path(__file__).resolve().parents[1] / "personal_intelligence_engine" / "app" / "migrations"
+_SOURCE_INDEX_MIGRATIONS = Path(__file__).resolve().parents[1] / "personal_intelligence_engine" / "index" / "migrations"
 
 
 def main():
@@ -64,7 +74,12 @@ def main():
         )
         # The installed package must ship every migration in the source tree.
         expected = len(list(_SOURCE_MIGRATIONS.glob("*.sql")))
-        subprocess.run([sys.executable, "-I", "-c", SMOKE_CODE, str(target), str(expected)], cwd=work, check=True)
+        expected_index = len(list(_SOURCE_INDEX_MIGRATIONS.glob("*.sql")))
+        subprocess.run(
+            [sys.executable, "-I", "-c", SMOKE_CODE, str(target), str(expected), str(expected_index)],
+            cwd=work,
+            check=True,
+        )
 
 
 if __name__ == "__main__":

@@ -45,6 +45,7 @@ include = ["personal_intelligence_engine*"]
 
 [tool.setuptools.package-data]
 "personal_intelligence_engine.app" = ["migrations/*.sql", "prompts/*.md", "evaluation/fixtures/*.json"]
+"personal_intelligence_engine.index" = ["migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,8 +1,6 @@
 """Document index: normalization, parsers and chunking (no database)."""
 
-import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="index package does not exist yet")
 
 LONG_PARAGRAPH = " ".join(f"Frase numero {i} sobre o homelab e a ação de backup noturno." for i in range(120))
 

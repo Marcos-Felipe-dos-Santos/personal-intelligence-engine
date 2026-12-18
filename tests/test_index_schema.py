@@ -5,10 +5,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-pytestmark = pytest.mark.xfail(strict=True, reason="index package does not exist yet")
-
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TRIGGERS = {"chunks_fts_ai", "chunks_fts_ad", "chunks_fts_au"}
 _TABLES = {"sources", "documents", "chunks", "chunks_fts", "embedding_models", "chunk_vectors", "ingest_runs"}
