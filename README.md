@@ -265,6 +265,8 @@ pie entries reprocess --status needs_review
 > Always create a backup (e.g. `pie backup create`) before running reprocessing to protect your SQLite database. Reprocessing saves revisions to the database and regenerates the Markdown note for each reprocessed entry. The note regeneration occurs after the database commit; if the file write fails, the CLI reports the database change as applied, warns that the note is stale, and provides a `pie entries rebuild-note <id>` recovery command.
 >
 > Batch reprocessing is transactional per entry, not all-or-nothing for the whole batch. If an entry fails before the database commit, its changes are rolled back while earlier successful entries remain applied. A subsequent note write failure is reported separately and does not undo committed data. The command output reports total selected, total applied, total failed, applied IDs, failed IDs, and a short error per failed ID. `raw_entries.content` is never edited by reprocessing.
+>
+> Reprocessing keeps human decisions: values given to `pie add --project/--type/--tag` are reapplied, fields changed with `pie review edit` keep the edited value, and an approved or rejected entry keeps its validation status. The output lists what was kept on a `Preserved:` line. Entries created before add-time overrides were stored keep their current project, type and tags.
 
 ### Optional Local LLM Extraction
 

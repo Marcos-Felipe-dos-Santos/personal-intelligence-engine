@@ -314,7 +314,8 @@ class EntriesRepository:
                 s.validation_status AS validation_status,
                 s.created_at      AS created_at,
                 s.updated_at      AS updated_at,
-                r.content         AS raw_content
+                r.content         AS raw_content,
+                r.metadata_json   AS raw_metadata_json
             FROM structured_entries s
             JOIN raw_entries r ON r.id = s.raw_entry_id
             WHERE s.id = ?
