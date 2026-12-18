@@ -211,13 +211,14 @@ A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto
 ```bash
 pie index ingest ~/Sync/obsidian --source obsidian
 pie index stats
+pie index rebuild-search-index   # só para reparo
 pie index search "backup do servidor"
 pie index search "acao" --source obsidian --top-k 5
 ```
 
 Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Syncthing) num `index.db` separado e reconstruível dentro do `PIE_HOME`. A ingestão é incremental: arquivos sem mudança são pulados, arquivos movidos mantêm o id do documento, apagados são marcados como apagados e cópias idênticas são guardadas uma vez. Temporários e conflitos do Syncthing, `.obsidian/`, arquivos ocultos e padrões de um `.pieignore` na raiz da pasta são ignorados; arquivos modificados nos últimos 30 segundos ficam para a próxima execução. Notas e documentos não passam por extração nem revisão (veja `docs/adr/0001-document-index-separate-from-journal.md`).
 
-`pie index search` segue as mesmas regras de FTS5 da busca do diário (ignora acentos e maiúsculas, exige todas as palavras, trata a última como prefixo), dá mais peso a títulos que ao corpo e mostra, para cada resultado, a fonte, o arquivo, a seção e o evidence span: offsets de caracteres no texto normalizado do documento e um trecho em volta do match. Abre o `index.db` só para leitura e devolve no máximo 20 resultados.
+`pie index search` segue as mesmas regras de FTS5 da busca do diário (ignora acentos e maiúsculas, exige todas as palavras, trata a última como prefixo), dá mais peso a títulos que ao corpo e mostra, para cada resultado, a fonte, o arquivo, a seção e o evidence span: offsets de caracteres no texto normalizado do documento e um trecho em volta do match. Abre o `index.db` só para leitura e devolve no máximo 20 resultados. O `pie doctor` mostra o estado do índice (migrations, documentos, trechos, última ingestão) e confere se os índices de busca do diário e dos documentos batem com as tabelas; se não baterem, sai com erro e indica o comando de reparo.
 
 `pie evaluate retrieval PERGUNTAS.json [--corpus PASTA] [--json]` mede a busca de documentos: para cada pergunta, roda a consulta num baseline ingênuo (LIKE palavra por palavra) e no FTS5, e mostra recall@5, MRR@10 e latência por categoria de pergunta. Com `--corpus`, indexa a pasta num índice temporário que é apagado no fim; sem ele, lê o `index.db`. Um conjunto sintético em português (40 notas, 30 perguntas) fica em `tests/fixtures/rag_eval/`, e a suíte de testes falha se o FTS5 cair abaixo de 0,8 de recall@5 nas perguntas literais ou com acento. Guarde fora do repositório o arquivo de perguntas feito a partir das suas próprias notas.
 

@@ -20,6 +20,9 @@ from personal_intelligence_engine.app.evaluation.report import (
 from personal_intelligence_engine.app.evaluation.runner import evaluate_extractor
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
+from personal_intelligence_engine.index.database import open_index_database
+from personal_intelligence_engine.index.health import IndexHealth, index_health
 from personal_intelligence_engine.storage.filesystem import apply_private_umask
 from personal_intelligence_engine.storage.fts import find_first_match, query_terms, snippet_window
 
@@ -207,6 +210,8 @@ def doctor(deep: bool) -> None:
 
         applied = []
         pending = []
+        journal_fts_problem: str | None = None
+        journal_fts_checked = False
         if not config.database_path.exists():
             if config.migrations_dir.exists():
                 pending = [f.stem for f in sorted(config.migrations_dir.glob("*.sql"))]
@@ -215,8 +220,19 @@ def doctor(deep: bool) -> None:
             try:
                 pending = db.pending_migrations()
                 applied = db.applied_migrations()
+                if applied:
+                    journal_fts_problem = EntriesRepository(db).search_index_problem()
+                    journal_fts_checked = True
             finally:
                 db.close()
+
+        index_report = None
+        if config.index_database_path.exists():
+            index_db = open_index_database(config.index_database_path)
+            try:
+                index_report = index_health(index_db)
+            finally:
+                index_db.close()
     except (ValidationError, ValueError, OSError) as exc:
         raise click.ClickException(_format_cli_error(exc)) from exc
 
@@ -239,6 +255,7 @@ def doctor(deep: bool) -> None:
         "Reports": (config.reports_dir, "PIE_REPORTS_DIR"),
         "Backups": (config.backup_dir, "PIE_BACKUP_DIR"),
         "Exports": (config.export_dir, "PIE_EXPORT_DIR"),
+        "Index": (config.index_database_path, "PIE_INDEX_DATABASE_PATH"),
     }
     relative_paths = []
 
@@ -280,8 +297,51 @@ def doctor(deep: bool) -> None:
     else:
         click.echo("   Pending migrations: none")
 
-    if not result["ok"]:
+    healthy = result["ok"]
+    if journal_fts_checked:
+        if journal_fts_problem is None:
+            click.echo("[OK] Journal search index matches the entries.")
+        else:
+            healthy = False
+            click.echo(f"[ERROR] Journal search index: {journal_fts_problem}")
+            click.echo("   Repair it with: pie entries rebuild-search-index")
+
+    click.echo("")
+    click.echo("Document Index:")
+    if index_report is None:
+        click.echo("   not created yet (run 'pie index ingest <folder> --source <name>')")
+    else:
+        healthy = _echo_index_health(index_report) and healthy
+
+    if not healthy:
         raise click.exceptions.Exit(1)
+
+
+def _echo_index_health(report: IndexHealth) -> bool:
+    """Print the document index section of `pie doctor`; return False if the search index is broken."""
+    click.echo(f"   Index migrations:  {report.applied_migrations} applied, {report.pending_migrations} pending")
+    if not report.applied_migrations:
+        return True
+    statuses = report.documents_by_status
+    click.echo(f"   Sources:           {report.sources}")
+    click.echo(f"   Active documents:  {statuses.get('active', 0)}")
+    others = ", ".join(f"{status} {count}" for status, count in sorted(statuses.items()) if status != "active")
+    if others:
+        click.echo(f"   Other documents:   {others}")
+    click.echo(f"   Chunks:            {report.chunks}")
+    if report.last_run is None:
+        click.echo("   Last ingest:       none")
+    else:
+        run = report.last_run
+        click.echo(f"   Last ingest:       {run['started_at']} {run['source'] or '-'} {run['status']}")
+        if run.get("error"):
+            click.echo(f"   Last error:        {run['error']}")
+    if report.fts_ok:
+        click.echo("[OK] Document search index matches the chunks.")
+        return True
+    click.echo(f"[ERROR] Document search index: {report.fts_error}")
+    click.echo("   Repair it with: pie index rebuild-search-index")
+    return False
 
 
 @cli.group()

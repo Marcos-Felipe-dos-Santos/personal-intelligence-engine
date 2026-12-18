@@ -8,8 +8,6 @@ from click.testing import CliRunner
 
 from personal_intelligence_engine.app.cli.commands import cli
 
-pytestmark = pytest.mark.xfail(reason="doctor does not report the index yet (PR 15)", strict=True)
-
 
 @pytest.fixture
 def home(monkeypatch, tmp_path):

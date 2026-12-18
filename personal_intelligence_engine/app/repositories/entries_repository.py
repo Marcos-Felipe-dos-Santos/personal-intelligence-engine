@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from pathlib import Path
 
 from personal_intelligence_engine.app.domain.schemas import (
@@ -450,6 +451,28 @@ class EntriesRepository:
         params_full = [like_pattern, like_pattern, like_pattern, like_pattern] + params + [limit]
         rows = self._db.fetchall(sql, tuple(params_full))
         return [dict(row) for row in rows]
+
+    def search_index_problem(self) -> str | None:
+        """Return None when entries_fts covers exactly the structured entries, else what is wrong.
+
+        Runs FTS5's own integrity check, then compares the indexed ids with
+        structured_entries (entries_fts is a copy, so drift is not caught by the
+        integrity check alone). Returns None when the FTS migration is not applied.
+        """
+        exists = self._db.fetchone("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entries_fts';")
+        if exists is None:
+            return None
+        try:
+            self._db.execute("INSERT INTO entries_fts (entries_fts) VALUES ('integrity-check');")
+        except sqlite3.DatabaseError as exc:
+            return str(exc)
+        indexed = [row[0] for row in self._db.fetchall("SELECT structured_entry_id FROM entries_fts;")]
+        entries = {row[0] for row in self._db.fetchall("SELECT id FROM structured_entries;")}
+        missing = len(entries - set(indexed))
+        extra = len(set(indexed) - entries) + (len(indexed) - len(set(indexed)))
+        if missing or extra:
+            return f"{missing} entries missing from the index, {extra} stale or duplicate rows"
+        return None
 
     def rebuild_search_index(self) -> int:
         """Repopulate entries_fts from the journal tables; return the number of indexed entries."""
