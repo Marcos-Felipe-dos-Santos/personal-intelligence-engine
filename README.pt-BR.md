@@ -56,6 +56,15 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+Instalação reproduzível com as versões fixadas no `uv.lock` (usada pelo CI e recomendada para o servidor do homelab):
+
+```bash
+uv sync --frozen --extra dev
+uv run pie doctor
+```
+
+Depois de mudar dependências no `pyproject.toml`, rode `uv lock` e commite o `uv.lock` atualizado.
+
 ### Definir a pasta dos dados
 
 Antes de capturar entradas, defina uma raiz fixa. No PowerShell:

@@ -56,6 +56,15 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+Reproducible install with the versions pinned in `uv.lock` (used by CI and recommended for the homelab server):
+
+```bash
+uv sync --frozen --extra dev
+uv run pie doctor
+```
+
+After changing dependencies in `pyproject.toml`, run `uv lock` and commit the updated `uv.lock`.
+
 Before capturing entries, configure a fixed data directory as described under [Configuration](#configuration), or use the [isolated test checklist](docs/test_readiness.pt-BR.md). Verify the paths with `pie doctor`.
 
 ### Usage
