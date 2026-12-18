@@ -19,6 +19,7 @@ from personal_intelligence_engine.app.evaluation.report import (
     write_extraction_evaluation_report,
 )
 from personal_intelligence_engine.app.evaluation.runner import evaluate_extractor
+from personal_intelligence_engine.app.filesystem import apply_private_umask
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
 
@@ -101,6 +102,7 @@ def cli() -> None:
     A local-first engine for capturing, structuring, and
     projecting personal knowledge.
     """
+    apply_private_umask()
 
 
 @cli.command()

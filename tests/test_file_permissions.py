@@ -7,8 +7,10 @@ import stat
 import pytest
 from click.testing import CliRunner
 
+from personal_intelligence_engine.app.cli import commands
 from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.filesystem import apply_private_umask
 from personal_intelligence_engine.app.repositories.database import Database
 
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
@@ -32,18 +34,24 @@ def _configure(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("PIE_EXTRACTOR_BACKEND", "fake")
 
 
-@pytest.mark.xfail(strict=True, reason="the CLI does not set a private umask")
-def test_cli_sets_private_umask(monkeypatch, tmp_path, restore_umask):
+def test_cli_applies_private_umask(monkeypatch, tmp_path, restore_umask):
+    calls = []
+    monkeypatch.setattr(commands, "apply_private_umask", lambda: calls.append(True))
     _configure(monkeypatch, tmp_path)
 
     result = CliRunner().invoke(cli, ["doctor"])
 
     assert result.exit_code == 0, result.output
+    assert calls == [True]
+
+
+@posix_only
+def test_apply_private_umask_sets_077(restore_umask):
+    apply_private_umask()
     assert _current_umask() == 0o077
 
 
 @posix_only
-@pytest.mark.xfail(strict=True, reason="generated files follow the default umask (0644)")
 def test_generated_artifacts_are_owner_only(monkeypatch, tmp_path, restore_umask):
     _configure(monkeypatch, tmp_path)
     runner = CliRunner()
@@ -61,7 +69,6 @@ def test_generated_artifacts_are_owner_only(monkeypatch, tmp_path, restore_umask
 
 
 @posix_only
-@pytest.mark.xfail(strict=True, reason="existing databases keep their original mode")
 def test_existing_database_is_tightened_on_open(tmp_path, restore_umask):
     db_path = tmp_path / "pie.db"
     sqlite3.connect(db_path).close()
