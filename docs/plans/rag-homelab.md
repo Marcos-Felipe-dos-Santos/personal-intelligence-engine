@@ -20,14 +20,14 @@ Decisões estruturais estão registradas como ADRs em [`docs/adr/`](../adr/).
 | 1 | Diário curado fica como está | **Manter** | É a tese. Mas três correções do núcleo são pré-requisito para expor o diário via MCP: reprocess sobrescreve curadoria humana [V] `services/reprocess_service.py:124-133`; purge com caminho relativo [V] `adapters/markdown_writer.py:61` + `repositories/entries_repository.py:548-550`; `BEGIN` deferred [V] `repositories/database.py:157`. |
 | 2 | RAG de documentos como camada separada | **Manter** | O modelo de dados do diário (raw imutável + structured + revisão) não serve para documentos que mudam no disco. Documentos são dados **derivados** de fontes externas; o diário é **fonte de verdade**. Misturar os dois quebraria o princípio "SQLite é fonte de verdade". Ver [ADR-0001](../adr/0001-document-index-separate-from-journal.md). |
 | 3 | Sem LLM dentro do PIE | **Manter, com ajuste de escopo** | O Ollama **já** é desligado por padrão [V] `config.py:53` (`PIE_EXTRACTOR_BACKEND=fake`). O adaptador usa só stdlib (`urllib`) [V] `adapters/local_llm_extractor.py`, então não pesa em dependências. O que sobra é import incondicional [V] `main.py:12`, `cli/commands.py:14` — vira import lazy. Não proponho remover o código do Ollama (perderia testes e a opção). Ver [ADR-0002](../adr/0002-no-llm-inside-pie.md). |
-| 4 | FastEmbed + `multilingual-e5-small` + sqlite-vec, modelo descarregado na ociosidade | **Manter o modelo; mudar o armazenamento vetorial e o descarregamento** | (i) O e5-small **não** está na lista embutida do FastEmbed 0.10; exige `TextEmbedding.add_custom_model(..., pooling=MEAN, normalization=True, dim=384, model_file="onnx/model.onnx")` [V, documentação do FastEmbed]. Ainda assim é melhor que o `paraphrase-multilingual-MiniLM-L12-v2` embutido, que é de paráfrase simétrica e trunca em 128 tokens [S, model card]. (ii) sqlite-vec está em 0.1.9 (pré-1.0) e exige `enable_load_extension`; para um corpus pessoal (≤100k chunks × 384 float32 ≈ 150 MB) força bruta em numpy sobre BLOBs é exata e rápida [S, medir]. Proposta: interface `VectorStore` com implementação numpy na v1 e sqlite-vec como alternativa. (iii) Liberar a sessão ONNX nem sempre devolve RSS ao SO [S]; o descarregamento confiável é o processo terminar → indexador como processo oneshot. (iv) FastEmbed exige Python ≥3.11 [V, PyPI]; o PIE declara ≥3.10 [V] `pyproject.toml:11`. Ver [ADR-0003](../adr/0003-local-cpu-embeddings-fastembed-e5-small.md). |
+| 4 | FastEmbed + `multilingual-e5-small` + sqlite-vec, modelo descarregado na ociosidade | **Manter o modelo; mudar o armazenamento vetorial e o descarregamento** | (i) O e5-small **não** está na lista embutida do FastEmbed 0.10; exige `TextEmbedding.add_custom_model(..., pooling=MEAN, normalization=True, dim=384, model_file="onnx/model.onnx")` [V, documentação do FastEmbed]. Ainda assim é melhor que o `paraphrase-multilingual-MiniLM-L12-v2` embutido, que é de paráfrase simétrica e trunca em 128 tokens [S, model card]. (ii) sqlite-vec está em 0.1.9 (pré-1.0) e exige `enable_load_extension`; para um corpus pessoal (≤100k chunks × 384 float32 ≈ 150 MB) força bruta em numpy sobre BLOBs é exata e rápida [S, medir]. Proposta: interface `VectorStore` com implementação numpy na v1 e sqlite-vec como alternativa. (iii) Liberar a sessão ONNX nem sempre devolve RSS ao SO [S]; o descarregamento confiável é o processo terminar → indexador como processo oneshot. (iv) FastEmbed exige Python ≥3.11 e o `numpy` atual ≥3.12 [V, PyPI]; decidido piso **3.13** (Python do Debian 13 e do PC), CI em 3.13 e 3.14; 3.15 fica de fora porque o `onnxruntime` 1.32 não tem wheels cp315 [V, PyPI]. Ver [ADR-0003](../adr/0003-local-cpu-embeddings-fastembed-e5-small.md). |
 | 5 | FTS5 antes do híbrido | **Manter** | Verificado que `unicode61 remove_diacritics 2` encontra "AÇÃO rápida" buscando `acao` [V, teste local, SQLite 3.50.4]. O critério de adoção do híbrido precisa ser numérico e definido antes (seção h). Ver [ADR-0004](../adr/0004-fts5-before-hybrid-search.md). |
 | 6 | MCP stdio só leitura por SSH | **Manter, precisando "só leitura"** | "Só leitura" = nenhuma escrita em dados do usuário; o servidor **grava** o audit de acesso (decisão tomada nesta sessão). SDK atual: `mcp` 2.3.0, `from mcp.server import MCPServer` (FastMCP foi renomeado) [V, PyPI/docs]. Ver [ADR-0005](../adr/0005-mcp-stdio-over-ssh-read-only.md). |
 | 7 | Fontes: Syncthing, depois Karakeep/Paperless guardando só texto + link | **Manter** | Acrescentar: arquivos de conflito/temporários do Syncthing precisam ser ignorados; PDF via `pypdf` (BSD) e não `pymupdf` (AGPL, conflita com a licença MIT do projeto). |
 | 8 | Mac 2015 24/7, PIE_HOME, umask 077 | **Manter** | Acrescentar: sem PIE_HOME o banco vai para o CWD [V] `config.py:78-85` — com `ssh host pie …` isso é `~/pie.db`. O PR 1 passa a avisar. |
 | 9 | Audit de leituras MCP só com metadados | **Manter, com pergunta aberta** | O texto da busca é conteúdo pessoal. Proposta: gravar `query_len` + HMAC-SHA256 com chave local, não o texto. Custo: não dá para montar o conjunto de avaliação a partir do log. Política **fail-closed**: se o INSERT do audit falhar, a ferramenta devolve erro e nenhum dado sai. |
 
-**Ordem dos PRs:** mantenho a sua, com dois ajustes: (1) as "6 correções" viram 6 PRs pequenos independentes (um commit lógico cada), e (2) entra um PR de build (Python 3.11 + `uv.lock`) antes do primeiro que traz dependência nova.
+**Ordem dos PRs:** mantenho a sua, com dois ajustes: (1) as "6 correções" viram 6 PRs pequenos independentes (um commit lógico cada), e (2) entra um PR de build (Python 3.13) e outro com `uv.lock` antes do primeiro que traz dependência nova.
 
 ---
 
@@ -399,7 +399,8 @@ Execução no Mac via systemd: `pie-ingest.service` (oneshot) + `pie-ingest.time
 ## j. Dependências [P]
 
 - **uv + `uv.lock` versionado**: lock multiplataforma; o uv instala Pythons standalone com carga de extensão SQLite habilitada [S]. Produção: `uv sync --frozen --extra rag --extra mcp`.
-- `requires-python >= 3.11` (Python 3.10 sai de suporte em out/2026; FastEmbed exige 3.11). Ajustar `pyproject.toml:11`, ruff `target-version` `pyproject.toml:55` e a matriz `.github/workflows/ci.yml:16-20`. **Pergunta aberta.**
+- `requires-python >= 3.13` (**decidido**): é o Python do Debian 13 (3.13.5) e do PC de desenvolvimento; 3.10 já saiu de suporte; FastEmbed exige ≥3.11 e o `numpy` atual ≥3.12. CI em 3.13 e 3.14. Python 3.15 ainda não: o `onnxruntime` 1.32 publica wheels só até cp314.
+- Extras entram no PR que os usa (`mcp` no PR 14, `pdf` no PR 16, `rag` no PR 17), para não declarar dependência sem uso.
 - Extras:
 
 ```toml
@@ -487,9 +488,14 @@ Cada PR: um branch, testes verdes, `ruff check .`, um commit por mudança lógic
 
 ### Fase 1 — Base de build e busca do diário
 
-**PR 7 — `build: require Python 3.11 and add uv.lock with optional extras`** (depende da resposta sobre o piso)
-- Arquivos: `pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml` (+ passo que imprime `hasattr(sqlite3.connect(':memory:'), 'enable_load_extension')`), README.
-- Teste de base: não se aplica (build); aceite = `uv sync --frozen` e suíte verde no CI.
+**PR 7a — `build: require Python 3.13 and test on 3.13 and 3.14`** (feito na branch `build/python-313-floor`)
+- Arquivos: `pyproject.toml` (piso, classifiers, ruff `py313` com UP042 ignorado), `.github/workflows/ci.yml` (matriz + passo que imprime suporte a `enable_load_extension`), READMEs e docs; troca mecânica `timezone.utc` → `datetime.UTC` (UP017).
+- Teste de base: não se aplica (build); aceite = suíte e ruff verdes no CI em 3.13 e 3.14.
+- Tamanho: P (mecânico).
+
+**PR 7b — `build: add uv.lock`** (precisa do `uv` instalado)
+- Arquivos: `uv.lock`, CI com `uv sync --frozen --extra dev`, README (instalação com uv).
+- Aceite: `uv sync --frozen` no CI e localmente.
 - Tamanho: P.
 
 **PR 8 — `feat(search): add SQL indexes and FTS5 to journal search`**
@@ -551,7 +557,7 @@ Cada PR: um branch, testes verdes, `ruff check .`, um commit por mudança lógic
 ### Perguntas em aberto (só o dono do projeto responde)
 
 1. Gravar o texto das buscas no `mcp_access_log` ou só HMAC + tamanho?
-2. Subir o piso para Python 3.11?
+2. ~~Subir o piso para Python 3.11?~~ Decidido: piso 3.13, CI 3.13 e 3.14.
 3. Vetores: numpy em força bruta na v1 (proposta) ou sqlite-vec desde o início (decisão original)?
 4. `report` via MCP pode ser gerado em memória sem registrar em `reports`/arquivo?
 5. Mesmo documento no Syncthing e no Paperless: qual fonte é canônica?

@@ -6,7 +6,7 @@
 ## Contexto
 Os embeddings só entram se a avaliação mostrar que o FTS5 não basta. O hardware tem CPU com AVX2, 16 GB de RAM e nenhuma GPU, e o conteúdo é majoritariamente pt-BR.
 
-- FastEmbed 0.10.0 (ONNX Runtime) exige Python ≥ 3.11. O PIE declara ≥ 3.10 (`pyproject.toml:11`).
+- FastEmbed 0.10.0 (ONNX Runtime) exige Python ≥ 3.11. O PIE passa a exigir ≥ 3.13 (Python do Debian 13); o `onnxruntime` 1.32 não tem wheels para 3.15.
 - `intfloat/multilingual-e5-small` (384 dimensões) não está na lista embutida do FastEmbed. Precisa ser registrado com `TextEmbedding.add_custom_model(..., pooling=MEAN, normalization=True, dim=384, model_file="onnx/model.onnx")`.
 - O FastEmbed não adiciona os prefixos `query: `/`passage: `.
 
@@ -20,7 +20,7 @@ Os embeddings só entram se a avaliação mostrar que o FTS5 não basta. O hardw
 
 ## Consequências
 - Sem rede em runtime e reprodutível pelo hash.
-- O piso de Python sobe para 3.11 (ou o extra `rag` fica restrito a 3.11+).
+- Compatível com o piso 3.13 do projeto; suporte a Python 3.15 depende de wheels do `onnxruntime`.
 - Reindexar ao trocar de modelo: nova linha em `embedding_models` e reembedding incremental.
 
 ## Alternativas
