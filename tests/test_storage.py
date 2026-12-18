@@ -15,7 +15,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MIGRATIONS = Config().migrations_dir
 
 
-@pytest.mark.xfail(strict=True, reason="storage package does not exist yet")
 def test_readonly_connect_does_not_create_file(tmp_path):
     from personal_intelligence_engine.storage.sqlite import connect_readonly
 
@@ -25,7 +24,6 @@ def test_readonly_connect_does_not_create_file(tmp_path):
     assert not missing.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="storage package does not exist yet")
 def test_readonly_connection_reads_wal_database_and_rejects_writes(tmp_path):
     from personal_intelligence_engine.storage.sqlite import connect_readonly
 
@@ -43,7 +41,6 @@ def test_readonly_connection_reads_wal_database_and_rejects_writes(tmp_path):
         conn.close()
 
 
-@pytest.mark.xfail(strict=True, reason="storage package does not exist yet")
 def test_sqlite_database_uses_explicit_paths(tmp_path):
     from personal_intelligence_engine.storage.sqlite import SQLiteDatabase
 
@@ -54,7 +51,6 @@ def test_sqlite_database_uses_explicit_paths(tmp_path):
     assert (tmp_path / "index.db").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="storage package does not exist yet")
 def test_on_connect_hook_runs_once_before_use(tmp_path):
     from personal_intelligence_engine.storage.sqlite import SQLiteDatabase
 
@@ -68,7 +64,6 @@ def test_on_connect_hook_runs_once_before_use(tmp_path):
     assert isinstance(calls[0], sqlite3.Connection)
 
 
-@pytest.mark.xfail(strict=True, reason="storage package does not exist yet")
 def test_storage_does_not_import_the_journal_app():
     code = (
         "import sys, personal_intelligence_engine.storage.sqlite; "
