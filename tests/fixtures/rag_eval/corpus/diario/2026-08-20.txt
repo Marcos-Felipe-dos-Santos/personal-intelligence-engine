@@ -1,0 +1,3 @@
+Um disco do servidor começou a dar erros SMART de setores realocados.
+Troquei o SSD no fim de semana e restaurei tudo a partir do backup do restic.
+Lição: monitorar o SMART com alerta.

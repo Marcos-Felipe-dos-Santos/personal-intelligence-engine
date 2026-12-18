@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "description": "Synthetic pt-BR retrieval questions. 'query' is what a client such as Claude would send to search_docs; 'expected' lists acceptable documents (rel_path).",
+  "questions": [
+    {
+      "id": "lex-01",
+      "category": "lexical",
+      "question": "Qual é a retenção do backup?",
+      "query": "backup",
+      "expected": [
+        "homelab/backup-restic.md"
+      ]
+    },
+    {
+      "id": "lex-02",
+      "category": "lexical",
+      "question": "Quanto o servidor gasta parado?",
+      "query": "servidor ocioso",
+      "expected": [
+        "homelab/energia.md"
+      ]
+    },
+    {
+      "id": "lex-03",
+      "category": "lexical",
+      "question": "Como é o acesso ao homelab de fora?",
+      "query": "Tailscale ACLs",
+      "expected": [
+        "homelab/tailscale.md"
+      ]
+    },
+    {
+      "id": "lex-04",
+      "category": "lexical",
+      "question": "Qual a hidratação do pão?",
+      "query": "levain hidratação",
+      "expected": [
+        "receitas/pao-de-fermentacao.md"
+      ]
+    },
+    {
+      "id": "lex-05",
+      "category": "lexical",
+      "question": "O que aconteceu com o banco de produção?",
+      "query": "banco produção disco",
+      "expected": [
+        "trabalho/incidente-banco.md"
+      ]
+    },
+    {
+      "id": "lex-06",
+      "category": "lexical",
+      "question": "Quais serviços o docker compose sobe?",
+      "query": "docker compose Jellyfin",
+      "expected": [
+        "homelab/docker-compose.md"
+      ]
+    },
+    {
+      "id": "lex-07",
+      "category": "lexical",
+      "question": "Como o servidor MCP é iniciado?",
+      "query": "MCP",
+      "expected": [
+        "projetos/pie-mcp.md"
+      ]
+    },
+    {
+      "id": "lex-08",
+      "category": "lexical",
+      "question": "Qual a proporção do café coado?",
+      "query": "moagem proporção",
+      "expected": [
+        "receitas/cafe-coado.md"
+      ]
+    },
+    {
+      "id": "lex-09",
+      "category": "lexical",
+      "question": "Que acordes estou praticando?",
+      "query": "pestana acordes",
+      "expected": [
+        "estudos/violao.md"
+      ]
+    },
+    {
+      "id": "lex-10",
+      "category": "lexical",
+      "question": "Como funciona a fusão RRF?",
+      "query": "RRF fusão",
+      "expected": [
+        "leituras/busca-hibrida.md"
+      ]
+    },
+    {
+      "id": "acc-01",
+      "category": "accent",
+      "question": "Qual a meta do orçamento de 2026?",
+      "query": "orcamento reserva emergencia",
+      "expected": [
+        "financas/orcamento-2026.md"
+      ]
+    },
+    {
+      "id": "acc-02",
+      "category": "accent",
+      "question": "Quando vence o imposto de renda?",
+      "query": "declaracao imposto",
+      "expected": [
+        "financas/impostos.md"
+      ]
+    },
+    {
+      "id": "acc-03",
+      "category": "accent",
+      "question": "Que banco de dados decidi usar no PIE?",
+      "query": "DECISAO SQLITE",
+      "expected": [
+        "projetos/pie-decisoes.md"
+      ]
+    },
+    {
+      "id": "acc-04",
+      "category": "accent",
+      "question": "Qual a pauta da reunião de planejamento?",
+      "query": "reuniao planejamento migracao",
+      "expected": [
+        "trabalho/reuniao-planejamento.md"
+      ]
+    },
+    {
+      "id": "acc-05",
+      "category": "accent",
+      "question": "Quando é a revisão dos freios?",
+      "query": "manutencao freios",
+      "expected": [
+        "casa/manutencao-carro.md"
+      ]
+    },
+    {
+      "id": "acc-06",
+      "category": "accent",
+      "question": "O que o dentista encontrou?",
+      "query": "carie restauracao",
+      "expected": [
+        "saude/consulta-dentista.md"
+      ]
+    },
+    {
+      "id": "acc-07",
+      "category": "accent",
+      "question": "Onde pegar o elétrico em Lisboa?",
+      "query": "eletrico 28",
+      "expected": [
+        "viagens/lisboa.md"
+      ]
+    },
+    {
+      "id": "acc-08",
+      "category": "accent",
+      "question": "Como regar a horta?",
+      "query": "humus minhoca",
+      "expected": [
+        "casa/jardim.md"
+      ]
+    },
+    {
+      "id": "acc-09",
+      "category": "accent",
+      "question": "O que anotei sobre Python assíncrono?",
+      "query": "ASSINCRONO corrotinas",
+      "expected": [
+        "estudos/python-async.md"
+      ]
+    },
+    {
+      "id": "acc-10",
+      "category": "accent",
+      "question": "O que comi no dia de chuva?",
+      "query": "sopa abobora",
+      "expected": [
+        "diario/2026-03-14.txt"
+      ]
+    },
+    {
+      "id": "par-01",
+      "category": "paraphrase",
+      "question": "Quanto custa manter o servidor ligado em eletricidade?",
+      "query": "custo eletricidade servidor",
+      "expected": [
+        "homelab/energia.md"
+      ]
+    },
+    {
+      "id": "par-02",
+      "category": "paraphrase",
+      "question": "Quando troquei o óleo do automóvel?",
+      "query": "automovel oleo",
+      "expected": [
+        "casa/manutencao-carro.md"
+      ]
+    },
+    {
+      "id": "par-03",
+      "category": "paraphrase",
+      "question": "O que fazer para descansar melhor à noite?",
+      "query": "insonia descanso",
+      "expected": [
+        "saude/sono.md"
+      ]
+    },
+    {
+      "id": "par-04",
+      "category": "paraphrase",
+      "question": "Que exercícios faço na musculação?",
+      "query": "musculacao exercicios",
+      "expected": [
+        "saude/academia.md"
+      ]
+    },
+    {
+      "id": "par-05",
+      "category": "paraphrase",
+      "question": "Como replicar dados entre máquinas com um coordenador?",
+      "query": "coordenador replicacao maquinas",
+      "expected": [
+        "leituras/sistemas-distribuidos.md"
+      ]
+    },
+    {
+      "id": "par-06",
+      "category": "paraphrase",
+      "question": "O que levar numa viagem internacional?",
+      "query": "bagagem itens viagem internacional",
+      "expected": [
+        "viagens/checklist-viagem.md"
+      ]
+    },
+    {
+      "id": "par-07",
+      "category": "paraphrase",
+      "question": "Quando o HD do servidor falhou?",
+      "query": "HD defeito servidor",
+      "expected": [
+        "diario/2026-08-20.txt"
+      ]
+    },
+    {
+      "id": "par-08",
+      "category": "paraphrase",
+      "question": "Como isolar os dispositivos inteligentes da rede?",
+      "query": "isolar dispositivos inteligentes",
+      "expected": [
+        "homelab/rede.md"
+      ]
+    },
+    {
+      "id": "par-09",
+      "category": "paraphrase",
+      "question": "Que prato típico com feijão eu sei fazer?",
+      "query": "prato tipico brasileiro",
+      "expected": [
+        "receitas/feijoada.md"
+      ]
+    },
+    {
+      "id": "par-10",
+      "category": "paraphrase",
+      "question": "Como recebi o novo funcionário no time?",
+      "query": "integracao funcionario novo",
+      "expected": [
+        "trabalho/onboarding.md"
+      ]
+    }
+  ]
+}
