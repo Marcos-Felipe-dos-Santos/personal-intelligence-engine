@@ -13,6 +13,49 @@ Decisões estruturais estão registradas como ADRs em [`docs/adr/`](../adr/).
 
 ---
 
+## Status e numeração vigente (atualizado em 2026-12-18)
+
+Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo técnico de cada PR continua valendo).
+
+| PR | Título | Branch | Status |
+|---|---|---|---|
+| 1 | `fix(config): anchor relative data paths to the startup directory` | `fix/absolute-data-paths` | pronto |
+| 2 | `fix(config): load .env explicitly and scope it to PIE_HOME` | `fix/scope-dotenv-to-pie-home` | pronto |
+| 3 | `fix(security): create personal data files as owner-only (0600)` | `fix/owner-only-permissions` | pronto (testes POSIX só no CI) |
+| 4 | `fix(db): take the write lock at transaction start` | `fix/begin-immediate` | pronto |
+| 5 | `fix(reprocess): preserve human edits, review decisions and add overrides` | `fix/reprocess-preserves-human-decisions` | pronto |
+| 6 | `perf(cli): import the Ollama adapter only when it is selected` | `perf/lazy-ollama-import` | pronto |
+| 7a | `build: require Python 3.13 and test on 3.13 and 3.14` | `build/python-313-floor` | pronto |
+| 7b | `build: add uv.lock and install CI dependencies from it` | `build/uv-lock` | pronto |
+| 8 | `feat(search): add SQL indexes and FTS5 to journal search` | `feat/journal-fts` | pronto |
+| 9 | `refactor(storage): move SQLite access to a config-free storage package` | `refactor/storage-database` | pronto |
+| 10 | `docs: sync project state after core fixes` | `docs/sync-project-state` | pronto |
+| 11 | `feat(index): add document index schema and Markdown/TXT chunker` | — | a fazer |
+| 12 | `feat(index): add pie ingest with incremental reconciliation` | — | a fazer |
+| 13 | `feat(index): add pie search-docs with FTS5 and evidence spans` | — | a fazer |
+| 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | — | a fazer |
+| 15 | `feat(doctor): report index database and search index health` | — | a fazer |
+| 16 | `feat(audit): add MCP access log with HMAC queries and retention` | — | a fazer |
+| 17 | `feat(mcp): add stdio MCP server with access audit` | — | a fazer |
+| 18 | `feat(backup): prune old backups with a retention policy` | — | a fazer |
+| 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | — | a fazer |
+| 20 | `feat(index): parse PDF with pypdf` | — | a fazer |
+| 21 | `feat(index): add local embeddings and RRF hybrid search` | — | condicional (PR 14) |
+| 22 | `feat(sources): add Karakeep connector` | — | a fazer |
+| 23 | `feat(sources): add Paperless-ngx connector` | — | a fazer |
+| 24 | `feat(mcp): add add_entry tool with elicitation` | — | a fazer |
+
+Decisões tomadas depois da primeira versão do plano:
+
+- Piso **Python 3.13** (Debian 13 e PC), CI em 3.13 e 3.14; 3.15 aguarda wheels do `onnxruntime`.
+- `mcp_access_log` grava **só HMAC-SHA256 + tamanho** da consulta (chave em `$PIE_HOME/secrets/audit.key`), nunca o texto; **retenção de 180 dias** com `pie audit prune`.
+- A ferramenta MCP `report` **grava como a CLI** (arquivo `.md`, linha em `reports`, audit `report_generated`). O refactor que separava renderização de persistência saiu do plano; o MCP escreve audit e relatórios, e nada mais.
+- Backups ganham retenção (`pie backup prune --keep N`) e timers systemd (PRs 18–19), porque um servidor 24/7 acumularia cópias sem limite.
+
+Perguntas que continuam abertas: vetores numpy × sqlite-vec (decidir no PR 21), fonte canônica Syncthing × Paperless (PR 23), pastas do Syncthing e `.pieignore` inicial (PR 19).
+
+---
+
 ## a. Crítica das decisões
 
 | # | Decisão | Posição | Motivo |
@@ -556,10 +599,10 @@ Cada PR: um branch, testes verdes, `ruff check .`, um commit por mudança lógic
 
 ### Perguntas em aberto (só o dono do projeto responde)
 
-1. Gravar o texto das buscas no `mcp_access_log` ou só HMAC + tamanho?
+1. ~~Gravar o texto das buscas no `mcp_access_log` ou só HMAC + tamanho?~~ Decidido: só HMAC + tamanho.
 2. ~~Subir o piso para Python 3.11?~~ Decidido: piso 3.13, CI 3.13 e 3.14.
 3. Vetores: numpy em força bruta na v1 (proposta) ou sqlite-vec desde o início (decisão original)?
-4. `report` via MCP pode ser gerado em memória sem registrar em `reports`/arquivo?
+4. ~~`report` via MCP pode ser gerado em memória sem registrar em `reports`/arquivo?~~ Decidido: grava como a CLI.
 5. Mesmo documento no Syncthing e no Paperless: qual fonte é canônica?
 6. Quais pastas do Syncthing entram e quais ficam de fora (`.pieignore` inicial)?
-7. Retenção do `mcp_access_log` (ex.: 180 dias)?
+7. ~~Retenção do `mcp_access_log` (ex.: 180 dias)?~~ Decidido: 180 dias.
