@@ -172,7 +172,7 @@ def search_docs(
                 snippet_start=base + start,
                 snippet_end=base + end,
                 snippet=snippet,
-                score=round(-row["rank"], 6),
+                score=-row["rank"],
             )
         )
     return SearchResult(query=query, hits=hits, truncated=truncated)
