@@ -1,6 +1,6 @@
 """Tests for Markdown extraction quality evaluation reports."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from personal_intelligence_engine.app.evaluation.report import render_extraction_evaluation_report
 from personal_intelligence_engine.app.evaluation.runner import (
@@ -53,7 +53,7 @@ def make_run() -> ExtractionEvaluationRun:
 def test_render_extraction_evaluation_report_contains_summary():
     report = render_extraction_evaluation_report(
         make_run(),
-        generated_at=datetime(2026, 5, 11, 12, 0, tzinfo=timezone.utc),
+        generated_at=datetime(2026, 5, 11, 12, 0, tzinfo=UTC),
     )
 
     assert "# Extraction Quality Evaluation Report" in report

@@ -1,7 +1,7 @@
 # PIE — Personal Intelligence Engine
 
 ![CI](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml/badge.svg)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)
+![Python](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 Uma engine **local-first** para captura, estruturação e projeção de conhecimento pessoal.
@@ -12,7 +12,7 @@ O PIE captura entradas de texto desestruturadas, extrai dados estruturados, vali
 
 O PIE Core é um software alpha experimental com fluxo local pela CLI para captura, revisão humana, busca, relatórios e recuperação. Está preparado para iniciar um piloto controlado com dados sintéticos; a camada de assistente ainda não está implementada.
 
-A validação local em Windows com Python 3.13 passou com **405 testes**, Ruff, compilação e teste de instalação por wheel fora do repositório. O CI está configurado para Windows e Ubuntu com Python 3.10 a 3.13. A qualidade de um modelo Ollama real e o piloto de sete dias ainda precisam de validação. Comece pelo [checklist de teste controlado](docs/test_readiness.pt-BR.md).
+A validação local em Windows com Python 3.13 passou com **405 testes**, Ruff, compilação e teste de instalação por wheel fora do repositório. O CI está configurado para Windows e Ubuntu com Python 3.13 e 3.14. A qualidade de um modelo Ollama real e o piloto de sete dias ainda precisam de validação. Comece pelo [checklist de teste controlado](docs/test_readiness.pt-BR.md).
 
 ## Privacidade Primeiro
 
@@ -36,7 +36,7 @@ O PIE pode armazenar dados pessoais sensíveis em bancos SQLite locais, notas Ma
 
 ### Instalação
 
-Requer Python 3.10 ou superior. No Windows, a instalação inclui `tzdata` para os fusos horários IANA. Crie o ambiente virtual nesta máquina; ambientes virtuais copiados de outra instalação devem ser recriados.
+Requer Python 3.13 ou superior (o Debian 13 traz o 3.13). O Python 3.15 ainda não é suportado porque o `onnxruntime`, necessário para os embeddings locais planejados, não tem wheels para 3.15. No Windows, a instalação inclui `tzdata` para os fusos horários IANA. Crie o ambiente virtual nesta máquina; ambientes virtuais copiados de outra instalação devem ser recriados.
 
 ```bash
 # Clone o repositório

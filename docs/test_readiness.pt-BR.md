@@ -21,7 +21,7 @@ Os testes bloqueiam o carregamento de configuração local e executam os fluxos
 em diretórios temporários. O smoke instala o wheel em uma pasta temporária e
 confere migrações, prompt, comandos, relatórios, backup, exportação e avaliação
 fora do repositório. O CI executa essas verificações no Windows e Ubuntu com
-Python 3.10 a 3.13.
+Python 3.13 e 3.14.
 
 ## Base separada para o piloto
 

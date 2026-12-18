@@ -1,7 +1,7 @@
 """Tests for weekly and project reports, including CLI and regressions."""
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -77,7 +77,7 @@ def test_1_weekly_report_generates_markdown_file(monkeypatch, work_dir, app):
         app,
         raw_id="raw-1",
         structured_id="struct-1",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decidimos usar SQLite",
     )
@@ -103,7 +103,7 @@ def test_2_weekly_report_monday_to_sunday_boundaries(app):
         app,
         raw_id="raw-prev-sun",
         structured_id="struct-prev-sun",
-        created_at=datetime(2026, 5, 24, 23, 0, tzinfo=timezone.utc).isoformat(),  # 2026-05-24 20:00 local
+        created_at=datetime(2026, 5, 24, 23, 0, tzinfo=UTC).isoformat(),  # 2026-05-24 20:00 local
         entry_type=EntryType.DECISION,
         summary="Previous Sunday Decision",
     )
@@ -112,7 +112,7 @@ def test_2_weekly_report_monday_to_sunday_boundaries(app):
         app,
         raw_id="raw-mon",
         structured_id="struct-mon",
-        created_at=datetime(2026, 5, 25, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 25, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Monday Decision",
     )
@@ -121,7 +121,7 @@ def test_2_weekly_report_monday_to_sunday_boundaries(app):
         app,
         raw_id="raw-sun",
         structured_id="struct-sun",
-        created_at=datetime(2026, 5, 31, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 31, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Sunday Decision",
     )
@@ -130,7 +130,7 @@ def test_2_weekly_report_monday_to_sunday_boundaries(app):
         app,
         raw_id="raw-next-mon",
         structured_id="struct-next-mon",
-        created_at=datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 6, 1, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Next Monday Decision",
     )
@@ -158,7 +158,7 @@ def test_3_weekly_report_timezone_boundaries(app):
         app,
         raw_id="raw-just-before-start",
         structured_id="struct-just-before-start",
-        created_at=datetime(2026, 5, 25, 2, 59, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 25, 2, 59, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Just before start (still previous week)",
     )
@@ -167,7 +167,7 @@ def test_3_weekly_report_timezone_boundaries(app):
         app,
         raw_id="raw-exactly-start",
         structured_id="struct-exactly-start",
-        created_at=datetime(2026, 5, 25, 3, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 25, 3, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Exactly at start",
     )
@@ -176,7 +176,7 @@ def test_3_weekly_report_timezone_boundaries(app):
         app,
         raw_id="raw-exactly-end",
         structured_id="struct-exactly-end",
-        created_at=datetime(2026, 6, 1, 2, 59, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 6, 1, 2, 59, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Exactly at end",
     )
@@ -185,7 +185,7 @@ def test_3_weekly_report_timezone_boundaries(app):
         app,
         raw_id="raw-just-after-end",
         structured_id="struct-just-after-end",
-        created_at=datetime(2026, 6, 1, 3, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 6, 1, 3, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Just after end (next week)",
     )
@@ -206,7 +206,7 @@ def test_4_weekly_report_total_entries_count(monkeypatch, work_dir, app):
         app,
         raw_id="raw-1",
         structured_id="struct-1",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decidimos usar SQLite",
     )
@@ -214,7 +214,7 @@ def test_4_weekly_report_total_entries_count(monkeypatch, work_dir, app):
         app,
         raw_id="raw-2",
         structured_id="struct-2",
-        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.PROBLEM,
         summary="O banco travou",
     )
@@ -235,7 +235,7 @@ def test_5_weekly_report_summary_count_by_type(app):
         app,
         raw_id="raw-1",
         structured_id="struct-1",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decision 1",
     )
@@ -243,7 +243,7 @@ def test_5_weekly_report_summary_count_by_type(app):
         app,
         raw_id="raw-2",
         structured_id="struct-2",
-        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.PROBLEM,
         summary="Problem 1",
     )
@@ -261,7 +261,7 @@ def test_6_weekly_report_contains_raw_and_structured_ids(app):
         app,
         raw_id="raw-uid-123",
         structured_id="struct-uid-456",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decision 1",
     )
@@ -280,7 +280,7 @@ def test_7_weekly_report_includes_needs_review_details(app):
         app,
         raw_id="raw-valid",
         structured_id="struct-valid",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Valid Decision",
         validation_status=ValidationStatus.VALID,
@@ -289,7 +289,7 @@ def test_7_weekly_report_includes_needs_review_details(app):
         app,
         raw_id="raw-review",
         structured_id="struct-review",
-        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Review Required Decision",
         validation_status=ValidationStatus.NEEDS_REVIEW,
@@ -327,7 +327,7 @@ def test_10_project_report_generates_markdown_file(monkeypatch, work_dir, app):
         app,
         raw_id="raw-1",
         structured_id="struct-1",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decidimos usar SQLite",
         project="PIE",
@@ -351,7 +351,7 @@ def test_11_project_report_filtering(app):
         app,
         raw_id="raw-pie",
         structured_id="struct-pie",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="PIE Decision",
         project="PIE",
@@ -360,7 +360,7 @@ def test_11_project_report_filtering(app):
         app,
         raw_id="raw-other",
         structured_id="struct-other",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Other Decision",
         project="OtherProject",
@@ -378,7 +378,7 @@ def test_12_project_report_sections(app):
         app,
         raw_id="raw-dec",
         structured_id="struct-dec",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decision Summary",
         project="PIE",
@@ -387,7 +387,7 @@ def test_12_project_report_sections(app):
         app,
         raw_id="raw-prob",
         structured_id="struct-prob",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.PROBLEM,
         summary="Problem Summary",
         project="PIE",
@@ -396,7 +396,7 @@ def test_12_project_report_sections(app):
         app,
         raw_id="raw-task",
         structured_id="struct-task",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.CANDIDATE_TASK,
         summary="Task Summary",
         project="PIE",
@@ -405,7 +405,7 @@ def test_12_project_report_sections(app):
         app,
         raw_id="raw-ins",
         structured_id="struct-ins",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.INSIGHT,
         summary="Insight Summary",
         project="PIE",
@@ -429,7 +429,7 @@ def test_13_project_report_source_ids(app):
         app,
         raw_id="raw-proj-id",
         structured_id="struct-proj-id",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="Decision Summary",
         project="PIE",
@@ -478,7 +478,7 @@ def test_17_reports_do_not_leak_raw_content(app):
         app,
         raw_id="raw-leak",
         structured_id="struct-leak",
-        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=timezone.utc).isoformat(),
+        created_at=datetime(2026, 5, 26, 12, 0, tzinfo=UTC).isoformat(),
         entry_type=EntryType.DECISION,
         summary="A compact summary of the decision",
         project="PIE",
