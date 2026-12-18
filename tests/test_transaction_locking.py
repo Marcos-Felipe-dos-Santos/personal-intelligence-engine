@@ -8,7 +8,6 @@ from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.repositories.database import Database
 
 
-@pytest.mark.xfail(strict=True, reason="transaction() uses a deferred BEGIN")
 def test_transaction_takes_write_lock_at_begin(tmp_path):
     db = Database(Config(database_path=tmp_path / "pie.db"))
     db.run_migrations()
