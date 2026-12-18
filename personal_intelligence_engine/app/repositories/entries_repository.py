@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
-import unicodedata
 from pathlib import Path
 
 from personal_intelligence_engine.app.domain.schemas import (
@@ -13,32 +11,9 @@ from personal_intelligence_engine.app.domain.schemas import (
     StructuredEntry,
 )
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.storage.fts import build_fts_query, fold, query_terms
 
 _log = logging.getLogger(__name__)
-
-_WORD_RE = re.compile(r"\w+")
-
-
-def build_fts_query(query: str) -> str | None:
-    """Turn free text into a safe FTS5 MATCH expression, or None if it has no words.
-
-    Each word is quoted, so FTS5 operators typed by the user (OR, NEAR, -, ^, :)
-    are treated as text. Words are ANDed and the last one is a prefix match, so
-    an unfinished word still finds results.
-    """
-    terms = _WORD_RE.findall(query)
-    if not terms:
-        return None
-    quoted = [f'"{term}"' for term in terms]
-    quoted[-1] += "*"
-    return " ".join(quoted)
-
-
-def _fold(text: str) -> str:
-    """Lowercase and strip accents, matching what the unicode61 tokenizer indexes."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
-
 
 def _fts_match_source(row: dict, terms: list[str]) -> str:
     """Report the highest-weighted field that contains a query term (same labels as the LIKE search)."""
@@ -49,7 +24,7 @@ def _fts_match_source(row: dict, terms: list[str]) -> str:
         ("raw_content", row.get("raw_content")),
     )
     for label, value in fields:
-        folded = _fold(value or "")
+        folded = fold(value or "")
         if any(term in folded for term in terms):
             return label
     return "unknown"
@@ -389,7 +364,7 @@ class EntriesRepository:
         if match_query is not None:
             rows = self._search_fts(match_query, filters, filter_params, limit)
             if rows:
-                terms = [_fold(term) for term in _WORD_RE.findall(query)]
+                terms = query_terms(query)
                 for row in rows:
                     row["match_source"] = _fts_match_source(row, terms)
                 return rows

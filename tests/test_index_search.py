@@ -9,8 +9,6 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-pytestmark = pytest.mark.xfail(reason="index search not implemented yet (PR 13)", strict=True)
-
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 NOTE = (
@@ -53,10 +51,9 @@ def test_fts_query_sanitizes_operators():
 
 
 def test_search_docs_returns_evidence_span(db, vault):
+    from personal_intelligence_engine.index.normalize import normalize_text
     from personal_intelligence_engine.index.search import search_docs
     from personal_intelligence_engine.storage.fts import fold
-
-    from personal_intelligence_engine.index.normalize import normalize_text
 
     _ingest(db, vault)
 
@@ -171,7 +168,6 @@ def test_get_chunk_context_uses_neighbors(db, tmp_path):
 
 def test_search_works_on_a_readonly_connection(db, vault, tmp_path):
     from personal_intelligence_engine.index.search import search_docs
-
     from personal_intelligence_engine.storage.sqlite import connect_readonly
 
     _ingest(db, vault)

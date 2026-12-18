@@ -211,16 +211,20 @@ pie search "pipeline" --project PIE
 pie search "review" --status needs_review
 ```
 
-Search uses a SQLite FTS5 index over summary, project, tags and raw content. It ignores accents and case (`acao` finds `AÇÃO`), requires all words, treats the last word as a prefix (`planej` finds `planejamento`), and ranks summary matches above project/tags and raw content. If nothing matches, it falls back to the previous substring search, so word fragments still work. Results show a short snippet and the match source. The index is kept in sync automatically; `pie entries rebuild-search-index` repairs it if needed.
+Search uses a SQLite FTS5 index over summary, project, tags and raw content. It ignores accents and case (`acao` finds `AÇÃO`), requires all words, treats the last word as a prefix (`planej` finds `planejamento`), and ranks summary matches above project/tags and raw content. If nothing matches, it falls back to the previous substring search, so word fragments still work. Results show a snippet around the first match and the match source. The index is kept in sync automatically; `pie entries rebuild-search-index` repairs it if needed.
 
 #### Document index (notes and documents)
 
 ```bash
 pie index ingest ~/Sync/obsidian --source obsidian
 pie index stats
+pie index search "backup do servidor"
+pie index search "acao" --source obsidian --top-k 5
 ```
 
 Indexes Markdown and text files from a folder (for example one synced by Syncthing) into a separate, rebuildable `index.db` under `PIE_HOME`. Runs are incremental: unchanged files are skipped, moved files keep their document id, deleted files are marked as deleted, and identical copies are stored once. Syncthing temporaries and conflicts, `.obsidian/`, dotfiles and patterns listed in a `.pieignore` at the folder root are ignored; files modified in the last 30 seconds wait for the next run. Notes and documents do not go through extraction or review (see `docs/adr/0001-document-index-separate-from-journal.md`).
+
+`pie index search` uses the same FTS5 rules as the journal search (accents and case ignored, all words required, last word as a prefix), ranks headings above body text, and shows for each hit the source, file, section and evidence span: character offsets into the normalized document text plus a snippet around the match. It opens `index.db` read-only and returns at most 20 results.
 
 #### Backup and Export
 
