@@ -13,8 +13,6 @@ from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.repositories.database import Database
 
-pytestmark = pytest.mark.xfail(reason="MCP access log not implemented yet (PR 16)", strict=True)
-
 SECRET_QUERY = "consulta sobre a cirurgia do meu pai"
 
 

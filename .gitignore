@@ -80,3 +80,6 @@ temp/
 # Backups and exports
 backups/
 exports/
+
+# MCP audit HMAC key when PIE_HOME is not set (keys never belong in git)
+secrets/
