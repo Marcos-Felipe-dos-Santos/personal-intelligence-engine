@@ -7,8 +7,8 @@ Safety and hygiene rules:
   ignored, plus patterns from ``.pieignore`` at the root (fnmatch on the POSIX
   relative path; a trailing ``/`` matches a directory);
 - files modified less than ``stability_seconds`` ago are left for the next run
-  (Syncthing may still be writing them), and files above ``max_bytes`` are
-  skipped.
+  (Syncthing may still be writing them), and files above ``max_bytes`` (``max_pdf_bytes`` for
+  PDFs) are skipped.
 """
 
 from __future__ import annotations
@@ -19,8 +19,14 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-SUPPORTED_SUFFIXES = {".md": "text/markdown", ".markdown": "text/markdown", ".txt": "text/plain"}
+SUPPORTED_SUFFIXES = {
+    ".md": "text/markdown",
+    ".markdown": "text/markdown",
+    ".txt": "text/plain",
+    ".pdf": "application/pdf",
+}
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
+DEFAULT_MAX_PDF_BYTES = 50 * 1024 * 1024
 DEFAULT_STABILITY_SECONDS = 30
 PIEIGNORE = ".pieignore"
 
@@ -50,6 +56,7 @@ def scan_folder(
     root: Path,
     *,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    max_pdf_bytes: int = DEFAULT_MAX_PDF_BYTES,
     stability_seconds: float = DEFAULT_STABILITY_SECONDS,
     now: float | None = None,
 ) -> ScanResult:
@@ -85,7 +92,7 @@ def scan_folder(
             rel_path = str(rel)
             result.present.add(rel_path)
             stat = path.stat()
-            if stat.st_size > max_bytes:
+            if stat.st_size > (max_pdf_bytes if mime == "application/pdf" else max_bytes):
                 result.skipped += 1
                 continue
             if stat.st_mtime_ns > cutoff_ns:

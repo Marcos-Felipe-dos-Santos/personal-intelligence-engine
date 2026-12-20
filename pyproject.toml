@@ -40,6 +40,10 @@ dev = [
 mcp = [
     "mcp>=2.4,<3",
 ]
+# PDF text extraction for the document index (pure Python, no system libraries).
+pdf = [
+    "pypdf>=7.4,<8",
+]
 
 [project.scripts]
 pie = "personal_intelligence_engine.app.cli.commands:cli"

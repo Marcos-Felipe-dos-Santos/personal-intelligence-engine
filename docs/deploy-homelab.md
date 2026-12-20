@@ -31,11 +31,11 @@ O Debian 13 traz Python 3.13, o piso do projeto.
 ```sh
 sudo -u pie python3 -m pip install --user uv
 cd /opt/pie/src
-sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv python3 -m uv sync --frozen --extra mcp
+sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv python3 -m uv sync --frozen --extra mcp --extra pdf
 sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-wrapper deploy/bin/pie-ingest-all /opt/pie/bin/
 ```
 
-`--extra mcp` instala o SDK do MCP; sem ele, a CLI funciona mas `pie-mcp` não. Para atualizar: `git pull` e o mesmo `uv sync --frozen --extra mcp`.
+`--extra mcp` instala o SDK do MCP (sem ele, a CLI funciona mas `pie-mcp` não) e `--extra pdf` a leitura de PDF. Para atualizar: `git pull` e o mesmo `uv sync`. PDFs digitalizados sem OCR ficam como pulados; o Paperless faz o OCR deles.
 
 Os wrappers aceitam `PIE_HOME` e `PIE_VENV` do ambiente; o padrão é `/srv/pie` e `/opt/pie/.venv`.
 

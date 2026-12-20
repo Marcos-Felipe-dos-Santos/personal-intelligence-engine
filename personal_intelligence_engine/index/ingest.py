@@ -32,17 +32,23 @@ from typing import Any
 from personal_intelligence_engine.index.chunking import Chunk, chunk_document
 from personal_intelligence_engine.index.normalize import NORM_VERSION
 from personal_intelligence_engine.index.parsers import ParsedDocument
+from personal_intelligence_engine.index.parsers import pdf as pdf_parser
 from personal_intelligence_engine.index.parsers.markdown import parse_markdown
 from personal_intelligence_engine.index.parsers.text import decode_bytes, parse_text
 from personal_intelligence_engine.index.sources.folder import (
     DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_PDF_BYTES,
     DEFAULT_STABILITY_SECONDS,
     ScannedFile,
     scan_folder,
 )
 from personal_intelligence_engine.storage.sqlite import SQLiteDatabase
 
-_LIVE_STATUSES = ("active", "duplicate", "error")
+# Statuses of documents whose file is expected to exist. "skipped" documents
+# (PDF without text, encrypted, parser missing) are kept, not re-parsed while
+# unchanged, and marked deleted when their file goes away.
+_LIVE_STATUSES = ("active", "duplicate", "error", "skipped")
+_MISSING_PARSER = "missing_parser"
 
 
 @dataclass
@@ -64,6 +70,7 @@ def ingest_folder(
     *,
     source_name: str,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    max_pdf_bytes: int = DEFAULT_MAX_PDF_BYTES,
     stability_seconds: float = DEFAULT_STABILITY_SECONDS,
     now: float | None = None,
 ) -> IngestStats:
@@ -76,7 +83,16 @@ def ingest_folder(
             (source_id, _now()),
         ).lastrowid
     try:
-        _run(db, root, source_id, stats, max_bytes=max_bytes, stability_seconds=stability_seconds, now=now)
+        _run(
+            db,
+            root,
+            source_id,
+            stats,
+            max_bytes=max_bytes,
+            max_pdf_bytes=max_pdf_bytes,
+            stability_seconds=stability_seconds,
+            now=now,
+        )
     except Exception as exc:
         _finish(db, stats, "error", error=f"{type(exc).__name__}: {exc}")
         raise
@@ -84,8 +100,10 @@ def ingest_folder(
     return stats
 
 
-def _run(db, root, source_id, stats, *, max_bytes, stability_seconds, now) -> None:
-    scan = scan_folder(root, max_bytes=max_bytes, stability_seconds=stability_seconds, now=now)
+def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seconds, now) -> None:
+    scan = scan_folder(
+        root, max_bytes=max_bytes, max_pdf_bytes=max_pdf_bytes, stability_seconds=stability_seconds, now=now
+    )
     stats.scanned, stats.skipped, stats.deferred = len(scan.files), scan.skipped, scan.deferred
     rows = {row["rel_path"]: dict(row) for row in db.fetchall("SELECT * FROM documents WHERE source_id = ?;", (source_id,))}
 
@@ -93,16 +111,18 @@ def _run(db, root, source_id, stats, *, max_bytes, stability_seconds, now) -> No
     for rel_path, scanned in scan.files.items():
         row = rows.get(rel_path)
         if row is not None and row["status"] in _LIVE_STATUSES:
-            if row["mtime_ns"] == scanned.mtime_ns and row["size"] == scanned.size:
+            retry = _parser_now_available(row)
+            if row["mtime_ns"] == scanned.mtime_ns and row["size"] == scanned.size and not retry:
                 continue
             data = scanned.path.read_bytes()
             digest = _sha256(data)
             with db.transaction():
-                if digest == row["content_hash"] and row["norm_version"] == NORM_VERSION:
+                if digest == row["content_hash"] and row["norm_version"] == NORM_VERSION and not retry:
                     _touch(db, row["id"], scanned)
                     continue
-                _store(db, source_id, row["id"], scanned, data, digest)
+                status = _store(db, source_id, row["id"], scanned, data, digest)
             stats.updated += 1
+            stats.errors += status == "error"
         else:
             data = scanned.path.read_bytes()
             new_files.append((scanned, data, _sha256(data)))
@@ -133,8 +153,9 @@ def _run(db, root, source_id, stats, *, max_bytes, stability_seconds, now) -> No
                     "INSERT INTO documents (source_id, rel_path, mime, content_hash, status) VALUES (?, ?, ?, ?, 'active');",
                     (source_id, scanned.rel_path, scanned.mime, digest),
                 ).lastrowid
-            _store(db, source_id, doc_id, scanned, data, digest)
+            status = _store(db, source_id, doc_id, scanned, data, digest)
         stats.added += 1
+        stats.errors += status == "error"
 
     for row in missing:
         with db.transaction():
@@ -150,11 +171,29 @@ def _run(db, root, source_id, stats, *, max_bytes, stability_seconds, now) -> No
         db.execute("DELETE FROM chunk_vectors WHERE chunk_hash NOT IN (SELECT hash FROM chunks);")
 
 
-def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, digest: str) -> None:
-    """Parse and chunk new content for a document, or mark it as a duplicate."""
-    text, encoding = decode_bytes(data)
-    parsed = _parse(text, scanned)
-    meta = {**parsed.meta, "encoding": encoding}
+def _parser_now_available(row: dict[str, Any]) -> bool:
+    """A document skipped for lack of a parser is retried once the parser is installed."""
+    if row["status"] != "skipped" or not (row["error"] or "").startswith(_MISSING_PARSER):
+        return False
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, digest: str) -> str:
+    """Parse and chunk new content for a document, or mark it as a duplicate; return its status.
+
+    A file that cannot be indexed is recorded on its document row ('skipped' with
+    the reason, or 'error' for a corrupt file) without stopping the run.
+    """
+    try:
+        parsed, meta = _parse_bytes(data, scanned)
+    except pdf_parser.UnindexableDocumentError as exc:
+        return _record_unindexed(db, doc_id, scanned, digest, "skipped", str(exc))
+    except pdf_parser.DocumentParseError as exc:
+        return _record_unindexed(db, doc_id, scanned, digest, "error", str(exc))
     canonical = db.fetchone(
         "SELECT id FROM documents WHERE source_id = ? AND content_hash = ? AND status = 'active' AND id != ? "
         "ORDER BY id LIMIT 1;",
@@ -187,6 +226,33 @@ def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, d
         db.execute("DELETE FROM chunks WHERE document_id = ?;", (doc_id,))
     else:
         _upsert_chunks(db, doc_id, chunk_document(parsed))
+    return status
+
+
+def _record_unindexed(db, doc_id: int, scanned: ScannedFile, digest: str, status: str, reason: str) -> str:
+    db.execute(
+        """
+        UPDATE documents
+        SET rel_path = ?, title = ?, mime = ?, content_hash = ?, norm_version = ?, mtime_ns = ?, size = ?,
+            meta_json = '{}', status = ?, duplicate_of = NULL, error = ?, deleted_at = NULL, updated_at = ?
+        WHERE id = ?;
+        """,
+        (
+            scanned.rel_path,
+            scanned.path.stem,
+            scanned.mime,
+            digest,
+            NORM_VERSION,
+            scanned.mtime_ns,
+            scanned.size,
+            status,
+            reason[:500],
+            _now(),
+            doc_id,
+        ),
+    )
+    db.execute("DELETE FROM chunks WHERE document_id = ?;", (doc_id,))
+    return status
 
 
 def _upsert_chunks(db, doc_id: int, chunks: list[Chunk]) -> None:
@@ -232,6 +298,15 @@ def _resolve_duplicates(db, root: Path, source_id: int, files: dict[str, Scanned
                 continue
             data = (root / dup["rel_path"]).read_bytes()
             _store(db, source_id, dup["id"], scanned, data, _sha256(data))
+
+
+def _parse_bytes(data: bytes, scanned: ScannedFile) -> tuple[ParsedDocument, dict[str, Any]]:
+    if scanned.mime == "application/pdf":
+        parsed = pdf_parser.parse_pdf(data, filename=scanned.path.name)
+        return parsed, dict(parsed.meta)
+    text, encoding = decode_bytes(data)
+    parsed = _parse(text, scanned)
+    return parsed, {**parsed.meta, "encoding": encoding}
 
 
 def _parse(text: str, scanned: ScannedFile) -> ParsedDocument:

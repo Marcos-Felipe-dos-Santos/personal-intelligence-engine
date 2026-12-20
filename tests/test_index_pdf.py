@@ -5,8 +5,6 @@ import json
 
 import pytest
 
-pytestmark = pytest.mark.xfail(reason="PDF parsing not implemented yet (PR 20)", strict=True)
-
 
 def make_pdf(pages: list[str], title: str | None = None) -> bytes:
     """A minimal valid PDF with one line of Helvetica text per page (empty string = page without text)."""
@@ -70,9 +68,8 @@ def _doc(db, rel_path):
 
 def test_parse_pdf_keeps_pages_as_sections():
     pytest.importorskip("pypdf")
-    from personal_intelligence_engine.index.parsers.pdf import parse_pdf
-
     from personal_intelligence_engine.index.chunking import chunk_document
+    from personal_intelligence_engine.index.parsers.pdf import parse_pdf
 
     parsed = parse_pdf(
         make_pdf(["Contrato de aluguel", "", "Clausula de reajuste anual"], title="Contrato"), filename="c.pdf"
