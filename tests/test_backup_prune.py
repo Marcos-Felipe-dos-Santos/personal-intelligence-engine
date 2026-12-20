@@ -9,8 +9,6 @@ from personal_intelligence_engine.app.cli.commands import cli
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 
-pytestmark = pytest.mark.xfail(reason="backup retention not implemented yet (PR 18)", strict=True)
-
 
 def _make_backups(folder, stamps):
     folder.mkdir(parents=True, exist_ok=True)

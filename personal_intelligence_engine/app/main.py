@@ -882,6 +882,10 @@ class PIEApp:
             "status": "ok",
         }
 
+    def prune_backups(self, keep: int) -> list[str]:
+        """Delete all but the newest `keep` database backups; return the deleted paths."""
+        return [str(path) for path in self.backup_export.prune_backups(keep)]
+
     def export_json(self) -> dict:
         """Export core database tables to a portable JSON format."""
         path = self.backup_export.export_json()

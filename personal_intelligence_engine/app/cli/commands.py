@@ -21,6 +21,7 @@ from personal_intelligence_engine.app.evaluation.runner import evaluate_extracto
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
+from personal_intelligence_engine.app.services.backup_export_service import DEFAULT_KEEP_BACKUPS, prune_backups
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.health import IndexHealth, index_health
 from personal_intelligence_engine.storage.filesystem import apply_private_umask
@@ -1173,11 +1174,18 @@ def backup() -> None:
 
 
 @backup.command(name="create")
-def backup_create() -> None:
+@click.option(
+    "--keep",
+    type=click.IntRange(min=1),
+    default=None,
+    help="After the backup, delete all but the newest N backups.",
+)
+def backup_create(keep: int | None) -> None:
     """Create a secure copy of the local SQLite database.
 
     Example:
         pie backup create
+        pie backup create --keep 14
     """
     config = Config()
     if not config.database_path.exists():
@@ -1190,11 +1198,38 @@ def backup_create() -> None:
         app = PIEApp(config=config)
         result = app.create_backup()
         click.echo(f"Backup created: {result['backup_path']}")
+        if keep is not None:
+            removed = app.prune_backups(keep)
+            click.echo(f"Removed {len(removed)} old backups (keeping the newest {keep}).")
     except (ValidationError, ValueError, OSError) as exc:
         raise click.ClickException(_format_cli_error(exc)) from exc
     finally:
         if app is not None:
             app.close()
+
+
+@backup.command(name="prune")
+@click.option(
+    "--keep",
+    type=click.IntRange(min=1),
+    default=DEFAULT_KEEP_BACKUPS,
+    show_default=True,
+    help="Number of newest backups to keep.",
+)
+@click.option("--yes", "-y", "force", is_flag=True, help="Skip the confirmation prompt.")
+def backup_prune(keep: int, force: bool) -> None:
+    """Delete old database backups, keeping the newest ones.
+
+    Only files named pie-backup-YYYY-MM-DDTHHMMSS.sqlite3 in the backup folder are touched.
+    """
+    config = Config()
+    if not force:
+        click.confirm(f"Delete all but the newest {keep} backups in {config.backup_dir}?", abort=True)
+    try:
+        removed = prune_backups(config.backup_dir, keep)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(_format_cli_error(exc)) from exc
+    click.echo(f"Removed {len(removed)} old backups (keeping the newest {keep}).")
 
 
 @cli.group()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,31 @@ from zoneinfo import ZoneInfo
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.storage.filesystem import restrict_to_owner
+
+_BACKUP_NAME = re.compile(r"pie-backup-\d{4}-\d{2}-\d{2}T\d{6}\.sqlite3")
+DEFAULT_KEEP_BACKUPS = 14
+
+
+def prune_backups(folder: Path, keep: int) -> list[Path]:
+    """Delete all but the newest `keep` backups made by `create_backup`; return the deleted paths.
+
+    Only regular files named exactly like `pie-backup-YYYY-MM-DDTHHMMSS.sqlite3`
+    are considered (the timestamp sorts by name); anything else in the folder,
+    including symlinks, is left alone.
+    """
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+    if not folder.is_dir():
+        return []
+    backups = sorted(
+        path
+        for path in folder.iterdir()
+        if _BACKUP_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()
+    )
+    doomed = backups[:-keep] if len(backups) > keep else []
+    for path in doomed:
+        path.unlink()
+    return doomed
 
 
 class BackupExportService:
@@ -46,6 +72,10 @@ class BackupExportService:
         self.db.backup_to(backup_file)
 
         return backup_file
+
+    def prune_backups(self, keep: int) -> list[Path]:
+        """Delete all but the newest `keep` backups in the configured folder."""
+        return prune_backups(self.config.backup_dir, keep)
 
     def export_json(self) -> Path:
         """Export main database tables into a single JSON file.

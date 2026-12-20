@@ -262,6 +262,12 @@ Every MCP tool call is recorded in `mcp_access_log` (tool, filters, returned ids
 # Create a local database backup
 pie backup create
 
+# Create a backup and keep only the newest 14
+pie backup create --keep 14
+
+# Delete old backups (asks first; only pie-backup-*.sqlite3 files)
+pie backup prune --keep 14
+
 # Export all database tables into a single JSON file
 pie export json
 
