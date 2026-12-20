@@ -14,26 +14,36 @@ Os arquivos citados estão em `deploy/`:
 
 ## 1. Usuário, pastas e código
 
+Há dois jeitos de rodar. O mais simples é **com a sua própria conta**: pule a criação do usuário, troque `pie` pela sua conta nos comandos e em `User=`/`Group=` das units, e o `ssh mac-homelab /opt/pie/bin/pie ...` funciona direto. O mais isolado é uma **conta `pie` dedicada**, mostrada abaixo.
+
 ```sh
-sudo adduser --system --group --home /srv/pie pie      # ou use sua própria conta
-sudo install -d -o pie -g pie -m 0700 /srv/pie
+# --shell /bin/sh: o sshd roda até comandos forçados pelo shell de login, e o
+# /usr/sbin/nologin de um usuário --system recusaria o MCP.
+sudo adduser --system --group --shell /bin/sh --home /home/pie pie
+sudo install -d -o pie -g pie -m 0700 /srv/pie /home/pie/.ssh
 sudo install -d -m 0755 /opt/pie /opt/pie/bin
 sudo git clone https://github.com/<você>/personal-intelligence-engine /opt/pie/src
 sudo chown -R pie:pie /opt/pie
 ```
 
-Se o PIE rodar com a sua conta (e não `pie`), troque `User=`/`Group=` nas units e use o seu usuário nos comandos abaixo.
+Com a conta `pie`, o `/srv/pie` (0700) só é acessível por ela: os comandos manuais abaixo usam `sudo -u pie`.
 
 ## 2. Ambiente travado com uv
 
 O Debian 13 traz Python 3.13, o piso do projeto.
 
+O `pip install` no Python do sistema é bloqueado no Debian (PEP 668, "externally managed"). Instale o `uv` com o `pipx` do Debian, global em `/usr/local/bin`:
+
 ```sh
-sudo -u pie python3 -m pip install --user uv
+sudo apt install pipx
+sudo pipx install --global uv
 cd /opt/pie/src
-sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv python3 -m uv sync --frozen --extra mcp
+sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv UV_CACHE_DIR=/opt/pie/.cache/uv \
+    uv sync --frozen --python /usr/bin/python3 --extra mcp
 sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-wrapper deploy/bin/pie-ingest-all /opt/pie/bin/
 ```
+
+`--python /usr/bin/python3` usa o Python do Debian em vez de baixar outro, e `UV_CACHE_DIR` mantém o cache fora do `PIE_HOME`.
 
 `--extra mcp` instala o SDK do MCP; sem ele, a CLI funciona mas `pie-mcp` não. Para atualizar: `git pull` e o mesmo `uv sync --frozen --extra mcp`.
 
@@ -97,18 +107,18 @@ No PC e no notebook, crie uma chave só para o MCP:
 ssh-keygen -t ed25519 -f ~/.ssh/pie_mcp -C "pie-mcp"
 ```
 
-No servidor, em `~pie/.ssh/authorized_keys` (ou no da sua conta), prenda a chave ao wrapper. Se ela vazar, só abre o MCP:
+No servidor, em `/home/pie/.ssh/authorized_keys` (0600, dono `pie`; ou no da sua conta), prenda a chave ao wrapper. Se ela vazar, só abre o MCP:
 
 ```text
 restrict,command="/opt/pie/bin/pie-mcp-wrapper" ssh-ed25519 AAAA... pie-mcp
 ```
 
-No cliente, em `~/.ssh/config`:
+No cliente, em `~/.ssh/config`, crie um **alias só para o MCP**. Não mude o `Host mac-homelab` que você já usa: com a chave restrita nele, todo `ssh mac-homelab` cairia no MCP.
 
 ```text
-Host mac-homelab
-    HostName mac-homelab          # nome do MagicDNS do Tailscale, ou o IP
-    User pie
+Host pie-mcp
+    HostName mac-homelab          # o mesmo destino: nome do MagicDNS do Tailscale, ou o IP
+    User pie                      # ou a sua conta
     IdentityFile ~/.ssh/pie_mcp
     IdentitiesOnly yes
 ```
@@ -118,13 +128,13 @@ Configuração do MCP no Claude Desktop (`claude_desktop_config.json`) ou no Cla
 ```json
 { "mcpServers": { "pie": {
     "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
 } } }
 ```
 
 Com o `command=` forçado, o último argumento é ignorado pelo servidor, mas deixe-o: documenta o que roda.
 
-**O stdout é do protocolo.** Qualquer texto que o shell do servidor imprima ao conectar (`.bashrc`, `motd` em shells não interativos) corrompe o MCP. No topo do `~/.bashrc` da conta:
+**O stdout é do protocolo.** Qualquer texto que o shell do servidor imprima ao conectar corrompe o MCP. A conta `pie` usa `/bin/sh`, que não lê `.bashrc`; se usar a sua conta com bash, ponha no topo do `~/.bashrc`:
 
 ```sh
 [[ $- != *i* ]] && return
@@ -133,15 +143,21 @@ Com o `command=` forçado, o último argumento é ignorado pelo servidor, mas de
 Teste do cliente, sem o Claude:
 
 ```sh
-ssh -T -o BatchMode=yes mac-homelab /opt/pie/bin/pie-mcp-wrapper < /dev/null; echo "exit=$?"
+ssh -T -o BatchMode=yes pie-mcp /opt/pie/bin/pie-mcp-wrapper < /dev/null; echo "exit=$?"
 ```
 
 Não deve aparecer nenhum texto no stdout. Erros de inicialização (por exemplo `pie.db not found`) vão para o stderr.
 
-Pelo SSH comum (com outra chave), o wrapper `/opt/pie/bin/pie` garante `PIE_HOME` e `umask` mesmo sem `.bashrc`:
+Pelo SSH comum (a sua chave de sempre, sem restrição), o wrapper `/opt/pie/bin/pie` garante `PIE_HOME` e `umask` mesmo sem `.bashrc`. Com a sua própria conta:
 
 ```sh
 ssh mac-homelab /opt/pie/bin/pie add "Ideia para o homelab" --project homelab
+```
+
+Com a conta `pie` dedicada (o `/srv/pie` é dela), passe pelo `sudo`:
+
+```sh
+ssh -t mac-homelab sudo -u pie /opt/pie/bin/pie add "Ideia para o homelab" --project homelab
 ```
 
 ## 7. Piloto: medir no servidor
