@@ -5,6 +5,7 @@ Entry point: `pie` (configured in pyproject.toml)
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import click
@@ -212,6 +213,7 @@ def doctor(deep: bool) -> None:
         pending = []
         journal_fts_problem: str | None = None
         journal_fts_checked = False
+        journal_fts_busy: str | None = None
         if not config.database_path.exists():
             if config.migrations_dir.exists():
                 pending = [f.stem for f in sorted(config.migrations_dir.glob("*.sql"))]
@@ -221,8 +223,11 @@ def doctor(deep: bool) -> None:
                 pending = db.pending_migrations()
                 applied = db.applied_migrations()
                 if applied:
-                    journal_fts_problem = EntriesRepository(db).search_index_problem()
-                    journal_fts_checked = True
+                    try:
+                        journal_fts_problem = EntriesRepository(db).search_index_problem()
+                        journal_fts_checked = True
+                    except sqlite3.OperationalError as exc:
+                        journal_fts_busy = str(exc)
             finally:
                 db.close()
 
@@ -305,6 +310,8 @@ def doctor(deep: bool) -> None:
             healthy = False
             click.echo(f"[ERROR] Journal search index: {journal_fts_problem}")
             click.echo("   Repair it with: pie entries rebuild-search-index")
+    elif journal_fts_busy:
+        click.echo(f"[WARNING] Journal search index not checked: {journal_fts_busy} (try again later)")
 
     click.echo("")
     click.echo("Document Index:")
@@ -336,6 +343,9 @@ def _echo_index_health(report: IndexHealth) -> bool:
         click.echo(f"   Last ingest:       {run['started_at']} {run['source'] or '-'} {run['status']}")
         if run.get("error"):
             click.echo(f"   Last error:        {run['error']}")
+    if report.fts_busy:
+        click.echo(f"[WARNING] Document search index not checked: {report.fts_busy} (an ingest may be running)")
+        return True
     if report.fts_ok:
         click.echo("[OK] Document search index matches the chunks.")
         return True

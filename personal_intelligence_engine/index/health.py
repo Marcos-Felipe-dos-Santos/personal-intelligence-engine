@@ -18,6 +18,7 @@ class IndexHealth:
     last_run: dict | None = None
     fts_ok: bool | None = None
     fts_error: str | None = None
+    fts_busy: str | None = None  # the check could not run (e.g. database locked)
 
 
 def check_fts(conn: sqlite3.Connection) -> str | None:
@@ -25,9 +26,13 @@ def check_fts(conn: sqlite3.Connection) -> str | None:
 
     `integrity-check` with rank 1 also compares an external-content index with
     its content table. It writes nothing but needs a writable connection.
+    sqlite3.OperationalError (for example "database is locked" while an ingest
+    holds the write lock) is raised, not reported as a broken index.
     """
     try:
         conn.execute("INSERT INTO chunks_fts (chunks_fts, rank) VALUES ('integrity-check', 1);")
+    except sqlite3.OperationalError:
+        raise
     except sqlite3.DatabaseError as exc:
         return str(exc)
     return None
@@ -53,7 +58,11 @@ def index_health(db: SQLiteDatabase) -> IndexHealth:
         """
     )
     health.last_run = dict(last) if last is not None else None
-    health.fts_error = check_fts(db.connection)
+    try:
+        health.fts_error = check_fts(db.connection)
+    except sqlite3.OperationalError as exc:
+        health.fts_busy = str(exc)
+        return health
     health.fts_ok = health.fts_error is None
     return health
 

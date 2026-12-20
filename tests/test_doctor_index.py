@@ -112,3 +112,25 @@ def test_doctor_does_not_apply_pending_index_migrations(home, vault):
     conn = sqlite3.connect(home / "index.db")
     assert conn.execute("SELECT COUNT(*) FROM schema_migrations;").fetchone()[0] == 0
     conn.close()
+
+
+def test_doctor_reports_busy_database_as_not_checked(home, vault, monkeypatch):
+    from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
+    from personal_intelligence_engine.index import health
+
+    runner = CliRunner()
+    runner.invoke(cli, ["add", "Entrada qualquer"])
+    runner.invoke(cli, ["index", "ingest", str(vault), "--source", "notas", "--stability-seconds", "0"])
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(health, "check_fts", locked)
+    monkeypatch.setattr(EntriesRepository, "search_index_problem", locked)
+
+    result = runner.invoke(cli, ["doctor"])
+
+    assert result.exit_code == 0, result.output
+    assert "[WARNING] Document search index not checked: database is locked" in result.output
+    assert "[WARNING] Journal search index not checked: database is locked" in result.output
+    assert "rebuild-search-index" not in result.output
