@@ -1,9 +1,11 @@
 """Search the document index with FTS5 and return evidence spans.
 
-Every offset in a result is absolute in the document text as normalized by
-`index.normalize` (the same text the chunks were cut from), so a client can
-check a quote against the original file. Results are bounded in count and
-size so they fit in a model's context.
+Every offset in a result is absolute in the document text the chunks were
+cut from: for Markdown and text files, the file normalized by
+`index.normalize`, so a client can check a quote against the original file;
+for PDFs, the extracted text layer (pages joined, page in heading_path), so
+the check is against that text, not the PDF bytes. Results are bounded in
+count and size so they fit in a model's context.
 
 Functions take a plain `sqlite3.Connection`, so they work on the read-only
 connection from `storage.sqlite.connect_readonly` as well as on the writer.

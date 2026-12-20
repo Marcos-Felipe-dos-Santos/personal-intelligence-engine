@@ -39,13 +39,13 @@ sudo apt install pipx
 sudo pipx install --global uv
 cd /opt/pie/src
 sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv UV_CACHE_DIR=/opt/pie/.cache/uv \
-    uv sync --frozen --python /usr/bin/python3 --extra mcp
+    uv sync --frozen --python /usr/bin/python3 --extra mcp --extra pdf
 sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-wrapper deploy/bin/pie-ingest-all /opt/pie/bin/
 ```
 
 `--python /usr/bin/python3` usa o Python do Debian em vez de baixar outro, e `UV_CACHE_DIR` mantém o cache fora do `PIE_HOME`.
 
-`--extra mcp` instala o SDK do MCP; sem ele, a CLI funciona mas `pie-mcp` não. Para atualizar: `git pull` e o mesmo `uv sync --frozen --extra mcp`.
+`--extra mcp` instala o SDK do MCP (sem ele, a CLI funciona mas `pie-mcp` não) e `--extra pdf` a leitura de PDF. Para atualizar: `git pull` e o mesmo comando (`uv sync --frozen --extra mcp --extra pdf`, com as mesmas variáveis). PDFs digitalizados sem OCR ficam como pulados; o Paperless faz o OCR deles.
 
 Os wrappers aceitam `PIE_HOME` e `PIE_VENV` do ambiente; o padrão é `/srv/pie` e `/opt/pie/.venv`.
 

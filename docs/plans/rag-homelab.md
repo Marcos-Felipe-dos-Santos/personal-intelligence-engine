@@ -39,7 +39,7 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/`; `report` via ReportService (sem PIEApp); `test_concurrent_ingest_mcp_and_add` ainda não escrito |
 | 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | pronto |
 | 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | `deploy/debian-homelab` | pronto — piloto no servidor pendente |
-| 20 | `feat(index): parse PDF with pypdf` | — | a fazer |
+| 20 | `feat(index): parse PDF with pypdf` | `feat/index-pdf` | pronto — pypdf 7.4 no extra `pdf` |
 | 21 | `feat(index): add local embeddings and RRF hybrid search` | — | condicional (PR 14) |
 | 22 | `feat(sources): add Karakeep connector` | — | a fazer |
 | 23 | `feat(sources): add Paperless-ngx connector` | — | a fazer |

@@ -12,7 +12,8 @@ class ParsedDocument:
 
     ``text`` is the full normalized text (frontmatter included, so offsets are
     stable); indexing starts at ``body_start``. ``markdown`` enables heading-aware
-    chunking.
+    chunking. ``sections`` (heading_path, start, end), when given, replaces
+    heading detection: the PDF parser uses one section per page.
     """
 
     text: str
@@ -20,3 +21,4 @@ class ParsedDocument:
     body_start: int = 0
     markdown: bool = False
     meta: dict[str, Any] = field(default_factory=dict)
+    sections: tuple[tuple[str, int, int], ...] = ()

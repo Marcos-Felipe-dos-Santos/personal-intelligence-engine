@@ -56,7 +56,12 @@ def estimate_tokens(text: str) -> int:
 
 
 def chunk_document(doc: ParsedDocument) -> list[Chunk]:
-    sections = _markdown_sections(doc) if doc.markdown else [("", doc.body_start, len(doc.text))]
+    if doc.sections:
+        sections = list(doc.sections)
+    elif doc.markdown:
+        sections = _markdown_sections(doc)
+    else:
+        sections = [("", doc.body_start, len(doc.text))]
     spans: list[tuple[str, int, int]] = []
     for heading_path, start, end in sections:
         units = _units(doc.text, start, end)
