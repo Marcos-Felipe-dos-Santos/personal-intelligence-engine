@@ -1256,6 +1256,19 @@ from personal_intelligence_engine.app.cli.index_commands import evaluate_retriev
 
 cli.add_command(index_group)
 cli.add_command(audit_group)
+
+
+@cli.group(name="mcp")
+def mcp_group() -> None:
+    """MCP server for Claude Desktop / Claude Code (needs the 'mcp' extra)."""
+
+
+@mcp_group.command(name="serve")
+def mcp_serve() -> None:
+    """Run the stdio MCP server (same as 'pie-mcp'); stdout is reserved for the protocol."""
+    from personal_intelligence_engine.mcp_server.server import main as serve
+
+    serve()
 evaluate.add_command(evaluate_retrieval)
 
 
