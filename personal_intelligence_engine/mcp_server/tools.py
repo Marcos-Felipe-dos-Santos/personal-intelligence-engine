@@ -3,7 +3,8 @@
 Reads use read-only connections (`storage.sqlite.connect_readonly`): a missing
 database is reported, never created. Writes are limited to the access log (one
 row per call, success or error) and, for `report`, the same file, `reports`
-row and audit entry that `pie report` writes.
+row and audit entry that `pie report` writes (through ReportService and
+AuditService on the writer connection; PIEApp is never built here).
 
 The audit is fail-closed: if the access row cannot be written, the result is
 not returned.
@@ -22,10 +23,15 @@ from pathlib import Path
 from typing import Any
 
 from personal_intelligence_engine.app.config import Config
-from personal_intelligence_engine.app.domain.types import EntryType, ValidationStatus
+from personal_intelligence_engine.app.domain.schemas import AuditLogCreate
+from personal_intelligence_engine.app.domain.types import AuditAction, AuditStatus, EntryType, ValidationStatus
+from personal_intelligence_engine.app.repositories.audit_repository import AuditRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
+from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
 from personal_intelligence_engine.app.services.access_log_service import AccessLog
+from personal_intelligence_engine.app.services.audit_service import AuditService
+from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.index.search import MAX_CONTEXT, MAX_TOP_K, get_chunk, search_docs
 from personal_intelligence_engine.storage.fts import find_first_match, query_terms, snippet_window
 from personal_intelligence_engine.storage.sqlite import connect_readonly
@@ -111,6 +117,7 @@ class PIETools:
         self._journal: sqlite3.Connection | None = None
         self._entries: EntriesRepository | None = None
         self._log: AccessLog | None = None
+        self._writer: Database | None = None
 
     @classmethod
     def open(cls, config: Config | None = None) -> PIETools:
@@ -149,10 +156,11 @@ class PIETools:
             self._journal = journal
             self._entries = EntriesRepository(_ReadOnlyDB(journal))  # type: ignore[arg-type]
             self._log = AccessLog(writer, self._config.audit_key_path)
+            self._writer = writer
             try:
                 return self._run_locked(tool, params, query, produce)
             finally:
-                self._journal = self._entries = self._log = None
+                self._journal = self._entries = self._log = self._writer = None
                 journal.close()
                 writer.close()
 
@@ -310,40 +318,54 @@ class PIETools:
 
     def report(self, kind: str, *, date: str | None = None, project: str | None = None) -> dict:
         def produce() -> tuple[dict, list]:
-            from personal_intelligence_engine.app.main import PIEApp
-
             if kind not in REPORT_KINDS:
                 raise ToolInputError(f"kind must be one of: {', '.join(REPORT_KINDS)}")
             if kind in ("daily", "weekly") and not date:
                 raise ToolInputError(f"a {kind} report needs date (YYYY-MM-DD)")
             if kind == "project" and not project:
                 raise ToolInputError("a project report needs project")
-            app = PIEApp(self._config)
+            # Same file, reports row and report_generated audit as 'pie report', without
+            # building PIEApp (its constructor migrates and builds the extractor).
+            writer = self._writer
+            assert writer is not None
+            service = ReportService(
+                EntriesRepository(writer),
+                ReportsRepository(writer),
+                self._config.reports_dir,
+                self._config.local_timezone,
+            )
             try:
-                if kind == "daily":
-                    made = app.generate_daily_report(date)
-                elif kind == "weekly":
-                    made = app.generate_weekly_report(date)
-                elif kind == "project":
-                    made = app.generate_project_report(project)
-                elif kind == "decisions":
-                    made = app.generate_decisions_report(project=project)
-                else:
-                    made = app.generate_tasks_report(project=project)
+                with writer.transaction():
+                    if kind == "daily":
+                        made = service.generate_daily_report(date)
+                    elif kind == "weekly":
+                        made = service.generate_weekly_report(date)
+                    elif kind == "project":
+                        made = service.generate_project_report(project)
+                    elif kind == "decisions":
+                        made = service.generate_decisions_report(project=project)
+                    else:
+                        made = service.generate_tasks_report(project=project)
+                    AuditService(AuditRepository(writer)).log(
+                        AuditLogCreate(
+                            action=AuditAction.REPORT_GENERATED,
+                            actor="mcp",
+                            method=f"{kind}_report",
+                            status=AuditStatus.SUCCESS,
+                        )
+                    )
             except ValueError as exc:
                 raise ToolInputError(str(exc)) from exc
-            finally:
-                app.close()
-            path = Path(made["file_path"])
+            path = Path(made.file_path)
             markdown, truncated = _cut(path.read_text(encoding="utf-8"), MAX_REPORT_CHARS)
             result = {
-                "report_id": made["report_id"],
+                "report_id": made.id,
                 "kind": kind,
                 "file_name": path.name,
                 "markdown": markdown,
                 "truncated": truncated,
             }
-            return result, [made["report_id"]]
+            return result, [made.id]
 
         return self._run("report", {"kind": kind, "date": date, "project": project}, None, produce)
 
