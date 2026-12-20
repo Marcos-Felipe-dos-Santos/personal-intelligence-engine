@@ -464,6 +464,8 @@ class EntriesRepository:
             return None
         try:
             self._db.execute("INSERT INTO entries_fts (entries_fts) VALUES ('integrity-check');")
+        except sqlite3.OperationalError:
+            raise  # busy or locked: the caller reports "not checked", not a broken index
         except sqlite3.DatabaseError as exc:
             return str(exc)
         indexed = [row[0] for row in self._db.fetchall("SELECT structured_entry_id FROM entries_fts;")]
