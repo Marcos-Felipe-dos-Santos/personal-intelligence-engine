@@ -255,6 +255,12 @@ Cada chamada de ferramenta MCP fica registrada em `mcp_access_log` (ferramenta, 
 # Criar backup do banco de dados local
 pie backup create
 
+# Criar backup e manter só os 14 mais recentes
+pie backup create --keep 14
+
+# Apagar backups antigos (pede confirmação; só arquivos pie-backup-*.sqlite3)
+pie backup prune --keep 14
+
 # Exportar tabelas em formato JSON
 pie export json
 

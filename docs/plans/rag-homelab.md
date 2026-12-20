@@ -37,7 +37,7 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 15 | `feat(doctor): report index database and search index health` | `feat/doctor-index-health` | pronto |
 | 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | pronto |
 | 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/`; `report` via ReportService (sem PIEApp); `test_concurrent_ingest_mcp_and_add` ainda não escrito |
-| 18 | `feat(backup): prune old backups with a retention policy` | — | a fazer |
+| 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | pronto |
 | 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | — | a fazer |
 | 20 | `feat(index): parse PDF with pypdf` | — | a fazer |
 | 21 | `feat(index): add local embeddings and RRF hybrid search` | — | condicional (PR 14) |
