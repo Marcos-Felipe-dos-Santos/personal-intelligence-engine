@@ -62,6 +62,7 @@ class Config:
         backup_dir: str | Path | None = None,
         export_dir: str | Path | None = None,
         index_database_path: str | Path | None = None,
+        audit_key_path: str | Path | None = None,
         allow_remote_ollama: bool | str | None = None,
         pie_home: str | Path | None = None,
     ) -> None:
@@ -81,6 +82,8 @@ class Config:
         self.export_dir = self._resolve_path(export_dir, "PIE_EXPORT_DIR", "exports")
         # Document index (derived, rebuildable); see docs/adr/0006.
         self.index_database_path = self._resolve_path(index_database_path, "PIE_INDEX_DATABASE_PATH", "index.db")
+        # Key for the HMAC of MCP queries in mcp_access_log; created owner-only on first use.
+        self.audit_key_path = self._resolve_path(audit_key_path, "PIE_AUDIT_KEY_PATH", "secrets/audit.key")
         self.log_level = log_level or os.getenv("PIE_LOG_LEVEL", "INFO")
         self.extractor_backend = (extractor_backend or os.getenv("PIE_EXTRACTOR_BACKEND", "fake")).strip().lower()
         self.ollama_base_url = (ollama_base_url or os.getenv("PIE_OLLAMA_BASE_URL", "http://localhost:11434")).strip()

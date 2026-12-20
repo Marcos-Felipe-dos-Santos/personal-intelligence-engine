@@ -35,7 +35,7 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 13 | `feat(index): add pie index search with FTS5 and evidence spans` | `feat/index-search-docs` | mergeado (#27) |
 | 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | `test/retrieval-eval` | mergeado (#28) — baseline sintético: FTS5 recall@5 1,00 (literais e acento), 0,00 (paráfrases); LIKE 1,00 / 0,00 / 0,00 |
 | 15 | `feat(doctor): report index database and search index health` | `feat/doctor-index-health` | pronto |
-| 16 | `feat(audit): add MCP access log with HMAC queries and retention` | — | a fazer |
+| 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | pronto |
 | 17 | `feat(mcp): add stdio MCP server with access audit` | — | a fazer |
 | 18 | `feat(backup): prune old backups with a retention policy` | — | a fazer |
 | 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | — | a fazer |

@@ -222,6 +222,15 @@ Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Sy
 
 `pie evaluate retrieval PERGUNTAS.json [--corpus PASTA] [--json]` mede a busca de documentos: para cada pergunta, roda a consulta num baseline ingênuo (LIKE palavra por palavra) e no FTS5, e mostra recall@5, MRR@10 e latência por categoria de pergunta. Com `--corpus`, indexa a pasta num índice temporário que é apagado no fim; sem ele, lê o `index.db`. Um conjunto sintético em português (40 notas, 30 perguntas) fica em `tests/fixtures/rag_eval/`, e a suíte de testes falha se o FTS5 cair abaixo de 0,8 de recall@5 nas perguntas literais ou com acento. Guarde fora do repositório o arquivo de perguntas feito a partir das suas próprias notas.
 
+#### Log de acesso do MCP
+
+```bash
+pie audit list --since 30
+pie audit prune              # apaga linhas com mais de 180 dias, pede confirmação
+```
+
+Cada chamada de ferramenta MCP fica registrada em `mcp_access_log` (ferramenta, filtros, ids devolvidos, caracteres devolvidos, status, duração). O texto de uma busca nunca é guardado: só um HMAC-SHA256 com uma chave local em `$PIE_HOME/secrets/audit.key` (criada só para o dono no primeiro uso) e o tamanho, então dá para ver o que o cliente leu e se uma consulta se repetiu sem que o log revele o que foi perguntado. O `pie audit prune` mantém 180 dias por padrão e registra a própria poda.
+
 #### Backup e Exportação
 
 ```bash
