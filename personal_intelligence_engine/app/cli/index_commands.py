@@ -14,6 +14,7 @@ import click
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.evaluation import EvaluationReport, evaluate, evaluate_corpus, load_questions
+from personal_intelligence_engine.index.health import rebuild_fts
 from personal_intelligence_engine.index.ingest import ingest_folder
 from personal_intelligence_engine.index.search import DEFAULT_TOP_K, MAX_TOP_K, search_docs
 from personal_intelligence_engine.index.sources.folder import DEFAULT_MAX_BYTES, DEFAULT_STABILITY_SECONDS
@@ -151,6 +152,22 @@ def index_search(query: str, source_name: str | None, top_k: int) -> None:
         click.echo("")
         click.echo("Results were cut to keep the output short; refine the query or lower --top-k.")
 
+
+@index_group.command(name="rebuild-search-index")
+def index_rebuild_search_index() -> None:
+    """Rebuild the document full-text index from the chunks (repair only; it is kept in sync automatically)."""
+    config = Config()
+    if not config.index_database_path.exists():
+        click.echo(f"No index yet at {config.index_database_path}.")
+        return
+    db = open_index_database(config.index_database_path)
+    try:
+        count = rebuild_fts(db)
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    finally:
+        db.close()
+    click.echo(f"[OK] Document search index rebuilt: {count} chunks indexed.")
 
 @click.command(name="retrieval")
 @click.argument("questions_file", type=click.Path(exists=True, dir_okay=False, path_type=Path))

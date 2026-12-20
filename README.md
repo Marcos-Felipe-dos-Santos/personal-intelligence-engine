@@ -218,13 +218,14 @@ Search uses a SQLite FTS5 index over summary, project, tags and raw content. It 
 ```bash
 pie index ingest ~/Sync/obsidian --source obsidian
 pie index stats
+pie index rebuild-search-index   # repair only
 pie index search "backup do servidor"
 pie index search "acao" --source obsidian --top-k 5
 ```
 
 Indexes Markdown and text files from a folder (for example one synced by Syncthing) into a separate, rebuildable `index.db` under `PIE_HOME`. Runs are incremental: unchanged files are skipped, moved files keep their document id, deleted files are marked as deleted, and identical copies are stored once. Syncthing temporaries and conflicts, `.obsidian/`, dotfiles and patterns listed in a `.pieignore` at the folder root are ignored; files modified in the last 30 seconds wait for the next run. Notes and documents do not go through extraction or review (see `docs/adr/0001-document-index-separate-from-journal.md`).
 
-`pie index search` uses the same FTS5 rules as the journal search (accents and case ignored, all words required, last word as a prefix), ranks headings above body text, and shows for each hit the source, file, section and evidence span: character offsets into the normalized document text plus a snippet around the match. It opens `index.db` read-only and returns at most 20 results.
+`pie index search` uses the same FTS5 rules as the journal search (accents and case ignored, all words required, last word as a prefix), ranks headings above body text, and shows for each hit the source, file, section and evidence span: character offsets into the normalized document text plus a snippet around the match. It opens `index.db` read-only and returns at most 20 results. `pie doctor` reports the index (migrations, documents, chunks, last ingest) and checks that both the journal and the document full-text indexes match their tables, exiting with an error and the repair command when they do not.
 
 `pie evaluate retrieval QUESTIONS.json [--corpus FOLDER] [--json]` measures document search: for each question it runs the query through a naive word-by-word LIKE baseline and through FTS5, and reports recall@5, MRR@10 and latency per question category. With `--corpus` it indexes the folder into a temporary index that is deleted afterwards; without it, it reads `index.db`. A synthetic pt-BR set (40 notes, 30 questions) lives in `tests/fixtures/rag_eval/`, and the test suite fails if FTS5 drops below 0.8 recall@5 on its lexical or accent questions. Keep a questions file built from your own notes outside the repository.
 
