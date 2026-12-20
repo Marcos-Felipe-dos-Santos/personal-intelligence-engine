@@ -36,7 +36,7 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | `test/retrieval-eval` | mergeado (#28) — baseline sintético: FTS5 recall@5 1,00 (literais e acento), 0,00 (paráfrases); LIKE 1,00 / 0,00 / 0,00 |
 | 15 | `feat(doctor): report index database and search index health` | `feat/doctor-index-health` | pronto |
 | 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | pronto |
-| 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/` |
+| 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/`; `report` via ReportService (sem PIEApp); `test_concurrent_ingest_mcp_and_add` ainda não escrito |
 | 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | pronto |
 | 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | `deploy/debian-homelab` | pronto — piloto no servidor pendente |
 | 20 | `feat(index): parse PDF with pypdf` | `feat/index-pdf` | pronto — pypdf 7.4 no extra `pdf` |
