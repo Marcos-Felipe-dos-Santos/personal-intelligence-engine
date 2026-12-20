@@ -241,11 +241,11 @@ pie-mcp                          # same as: pie mcp serve
 ```json
 { "mcpServers": { "pie": {
     "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
 } } }
 ```
 
-stdout carries only the protocol; logs go to stderr. A shell startup file that prints anything breaks the connection.
+stdout carries only the protocol; logs go to stderr. A shell startup file that prints anything breaks the connection. For a 24/7 Debian server (wrappers, systemd timers for ingest and backups, a dedicated SSH key, and a pilot checklist), see [docs/deploy-homelab.md](docs/deploy-homelab.md).
 
 #### MCP access log
 

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Entry point for MCP clients over SSH (forced command of a dedicated key):
+#   ssh -T -o BatchMode=yes mac-homelab /opt/pie/bin/pie-mcp-wrapper
+# stdout belongs to the MCP protocol: this script must never print to it.
+set -eu
+umask 077
+: "${PIE_HOME:=/srv/pie}"
+: "${PIE_VENV:=/opt/pie/.venv}"
+export PIE_HOME
+exec "$PIE_VENV/bin/pie-mcp"

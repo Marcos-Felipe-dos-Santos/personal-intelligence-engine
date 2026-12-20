@@ -234,11 +234,11 @@ O `pie-mcp` é um servidor MCP via stdio com seis ferramentas: `search_memory`, 
 ```json
 { "mcpServers": { "pie": {
     "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
 } } }
 ```
 
-O stdout carrega só o protocolo; os logs vão para o stderr. Um arquivo de inicialização do shell que imprima qualquer coisa quebra a conexão.
+O stdout carrega só o protocolo; os logs vão para o stderr. Um arquivo de inicialização do shell que imprima qualquer coisa quebra a conexão. Para um servidor Debian 24/7 (wrappers, timers do systemd para ingestão e backups, chave SSH dedicada e checklist do piloto), veja [docs/deploy-homelab.md](docs/deploy-homelab.md).
 
 #### Log de acesso do MCP
 

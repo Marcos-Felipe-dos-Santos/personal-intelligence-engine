@@ -1,0 +1,23 @@
+# Daily backup of pie.db (keeps the newest 14) and MCP access-log retention (180 days).
+# index.db is not backed up: it is rebuilt from the sources with pie index ingest.
+[Unit]
+Description=PIE backup and log retention
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=pie
+Group=pie
+Environment=PIE_HOME=/srv/pie
+ExecStart=/opt/pie/bin/pie backup create --keep 14
+ExecStart=/opt/pie/bin/pie audit prune --yes
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/pie
