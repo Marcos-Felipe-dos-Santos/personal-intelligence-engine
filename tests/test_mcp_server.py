@@ -12,8 +12,6 @@ import pytest
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 
-pytestmark = pytest.mark.xfail(reason="MCP server not implemented yet (PR 17)", strict=True)
-
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 SECRET = "consulta pessoal sobre o roteador"
 
@@ -138,9 +136,8 @@ def test_invalid_input_is_an_error_and_is_logged(config, populated):
 
 
 def test_tool_fails_closed_when_audit_insert_fails(config, populated, monkeypatch):
-    from personal_intelligence_engine.mcp_server.tools import AuditUnavailableError
-
     from personal_intelligence_engine.app.services.access_log_service import AccessLog
+    from personal_intelligence_engine.mcp_server.tools import AuditUnavailableError
 
     def broken(*args, **kwargs):
         raise sqlite3.OperationalError("database is locked")
@@ -187,6 +184,7 @@ def test_report_tool_writes_report_and_audit(config, populated):
 def test_mcp_server_lists_and_calls_tools_in_memory(config, populated):
     pytest.importorskip("mcp")
     from mcp import Client
+
     from personal_intelligence_engine.mcp_server.server import build_server
 
     async def run():

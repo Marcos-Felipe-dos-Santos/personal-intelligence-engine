@@ -222,6 +222,24 @@ Indexa arquivos Markdown e texto de uma pasta (por exemplo, sincronizada pelo Sy
 
 `pie evaluate retrieval PERGUNTAS.json [--corpus PASTA] [--json]` mede a busca de documentos: para cada pergunta, roda a consulta num baseline ingênuo (LIKE palavra por palavra) e no FTS5, e mostra recall@5, MRR@10 e latência por categoria de pergunta. Com `--corpus`, indexa a pasta num índice temporário que é apagado no fim; sem ele, lê o `index.db`. Um conjunto sintético em português (40 notas, 30 perguntas) fica em `tests/fixtures/rag_eval/`, e a suíte de testes falha se o FTS5 cair abaixo de 0,8 de recall@5 nas perguntas literais ou com acento. Guarde fora do repositório o arquivo de perguntas feito a partir das suas próprias notas.
 
+#### Servidor MCP (Claude Desktop / Claude Code)
+
+```bash
+uv sync --frozen --extra mcp     # ou: pip install 'personal-intelligence-engine[mcp]'
+pie-mcp                          # o mesmo que: pie mcp serve
+```
+
+O `pie-mcp` é um servidor MCP via stdio com seis ferramentas: `search_memory`, `get_entry` e `list_entries` leem o diário; `search_docs` e `get_chunk` leem o índice de documentos com evidence spans; `report` grava um relatório igual ao `pie report`. As leituras usam conexões só leitura, então um banco ausente é informado em vez de criado; o servidor se recusa a iniciar sem `pie.db` ou com migration pendente. Toda chamada é gravada antes no log de acesso do MCP (fail-closed: se a linha não puder ser gravada, o resultado não é devolvido). Os resultados têm teto (20 resultados, 4.000 caracteres por entrada ou trecho, 12.000 por relatório). Nada fica escutando na rede: o cliente inicia o servidor, localmente ou via SSH:
+
+```json
+{ "mcpServers": { "pie": {
+    "command": "ssh",
+    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+} } }
+```
+
+O stdout carrega só o protocolo; os logs vão para o stderr. Um arquivo de inicialização do shell que imprima qualquer coisa quebra a conexão.
+
 #### Log de acesso do MCP
 
 ```bash

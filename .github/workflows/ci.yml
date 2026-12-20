@@ -32,7 +32,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating v10 tag is published)
 
       - name: Install locked dependencies
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen --extra dev --extra mcp
 
       - name: SQLite capabilities
         run: uv run --frozen python -c "import sqlite3; c = sqlite3.connect(':memory:'); print('sqlite', sqlite3.sqlite_version, 'load_extension', hasattr(c, 'enable_load_extension'))"

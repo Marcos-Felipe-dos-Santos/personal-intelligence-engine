@@ -229,6 +229,24 @@ Indexes Markdown and text files from a folder (for example one synced by Syncthi
 
 `pie evaluate retrieval QUESTIONS.json [--corpus FOLDER] [--json]` measures document search: for each question it runs the query through a naive word-by-word LIKE baseline and through FTS5, and reports recall@5, MRR@10 and latency per question category. With `--corpus` it indexes the folder into a temporary index that is deleted afterwards; without it, it reads `index.db`. A synthetic pt-BR set (40 notes, 30 questions) lives in `tests/fixtures/rag_eval/`, and the test suite fails if FTS5 drops below 0.8 recall@5 on its lexical or accent questions. Keep a questions file built from your own notes outside the repository.
 
+#### MCP server (Claude Desktop / Claude Code)
+
+```bash
+uv sync --frozen --extra mcp     # or: pip install 'personal-intelligence-engine[mcp]'
+pie-mcp                          # same as: pie mcp serve
+```
+
+`pie-mcp` is a stdio MCP server with six tools: `search_memory`, `get_entry` and `list_entries` read the journal; `search_docs` and `get_chunk` read the document index with evidence spans; `report` writes a report exactly like `pie report`. Reads use read-only connections, so a missing database is reported instead of created; the server refuses to start without `pie.db` or with pending migrations. Every call is written to the MCP access log first (fail-closed: if the row cannot be written, the result is withheld). Results are capped (20 hits, 4,000 characters per entry or chunk, 12,000 per report). Nothing listens on the network: the client starts the server, locally or over SSH:
+
+```json
+{ "mcpServers": { "pie": {
+    "command": "ssh",
+    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+} } }
+```
+
+stdout carries only the protocol; logs go to stderr. A shell startup file that prints anything breaks the connection.
+
 #### MCP access log
 
 ```bash
