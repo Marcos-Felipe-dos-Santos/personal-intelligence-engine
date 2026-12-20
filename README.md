@@ -241,7 +241,7 @@ pie-mcp                          # same as: pie mcp serve
 ```json
 { "mcpServers": { "pie": {
     "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
 } } }
 ```
 
