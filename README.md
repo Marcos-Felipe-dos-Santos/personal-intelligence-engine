@@ -229,6 +229,15 @@ Indexes Markdown and text files from a folder (for example one synced by Syncthi
 
 `pie evaluate retrieval QUESTIONS.json [--corpus FOLDER] [--json]` measures document search: for each question it runs the query through a naive word-by-word LIKE baseline and through FTS5, and reports recall@5, MRR@10 and latency per question category. With `--corpus` it indexes the folder into a temporary index that is deleted afterwards; without it, it reads `index.db`. A synthetic pt-BR set (40 notes, 30 questions) lives in `tests/fixtures/rag_eval/`, and the test suite fails if FTS5 drops below 0.8 recall@5 on its lexical or accent questions. Keep a questions file built from your own notes outside the repository.
 
+#### MCP access log
+
+```bash
+pie audit list --since 30
+pie audit prune              # deletes rows older than 180 days, asks first
+```
+
+Every MCP tool call is recorded in `mcp_access_log` (tool, filters, returned ids, characters returned, status, duration). The text of a search is never stored: only an HMAC-SHA256 under a local key in `$PIE_HOME/secrets/audit.key` (created owner-only on first use) and its length, so you can see what the client read and whether a query repeated without the log revealing what was asked. `pie audit prune` keeps 180 days by default and records the prune itself.
+
 #### Backup and Export
 
 ```bash
