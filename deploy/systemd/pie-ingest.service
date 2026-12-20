@@ -1,0 +1,22 @@
+# Incremental ingest of the folders in $PIE_HOME/sources.conf.
+# Install in /etc/systemd/system/, set User= to the account that owns PIE_HOME.
+[Unit]
+Description=PIE document index ingest
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=pie
+Group=pie
+Environment=PIE_HOME=/srv/pie
+ExecStart=/opt/pie/bin/pie-ingest-all
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=200%
+MemoryMax=1.5G
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/pie

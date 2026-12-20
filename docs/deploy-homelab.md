@@ -1,0 +1,161 @@
+# Instalação no homelab (Debian 13)
+
+Guia para rodar o PIE 24/7 num servidor Debian sem GPU (referência: MacBook Pro 2015, i7-4770HQ, 16 GB), com o Claude Desktop e o Claude Code acessando via MCP por SSH. Nenhuma porta de rede é aberta: o cliente inicia o servidor MCP pelo SSH a cada conexão.
+
+Os arquivos citados estão em `deploy/`:
+
+| Arquivo | Para quê |
+|---|---|
+| `deploy/bin/pie` | CLI com `umask 077` e `PIE_HOME` fixo (também via `ssh host pie ...`) |
+| `deploy/bin/pie-mcp-wrapper` | Entrada do MCP via SSH; não escreve nada no stdout |
+| `deploy/bin/pie-ingest-all` | Ingere cada pasta listada em `$PIE_HOME/sources.conf` |
+| `deploy/systemd/pie-ingest.{service,timer}` | Ingestão incremental a cada 15 min, com limites de CPU, RAM e I/O |
+| `deploy/systemd/pie-backup.{service,timer}` | Backup diário do `pie.db` (mantém 14) e poda do log de acesso (180 dias) |
+
+## 1. Usuário, pastas e código
+
+```sh
+sudo adduser --system --group --home /srv/pie pie      # ou use sua própria conta
+sudo install -d -o pie -g pie -m 0700 /srv/pie
+sudo install -d -m 0755 /opt/pie /opt/pie/bin
+sudo git clone https://github.com/<você>/personal-intelligence-engine /opt/pie/src
+sudo chown -R pie:pie /opt/pie
+```
+
+Se o PIE rodar com a sua conta (e não `pie`), troque `User=`/`Group=` nas units e use o seu usuário nos comandos abaixo.
+
+## 2. Ambiente travado com uv
+
+O Debian 13 traz Python 3.13, o piso do projeto.
+
+```sh
+sudo -u pie python3 -m pip install --user uv
+cd /opt/pie/src
+sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv python3 -m uv sync --frozen --extra mcp
+sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-wrapper deploy/bin/pie-ingest-all /opt/pie/bin/
+```
+
+`--extra mcp` instala o SDK do MCP; sem ele, a CLI funciona mas `pie-mcp` não. Para atualizar: `git pull` e o mesmo `uv sync --frozen --extra mcp`.
+
+Os wrappers aceitam `PIE_HOME` e `PIE_VENV` do ambiente; o padrão é `/srv/pie` e `/opt/pie/.venv`.
+
+## 3. Primeira execução
+
+```sh
+sudo -u pie /opt/pie/bin/pie doctor
+sudo -u pie /opt/pie/bin/pie add "Primeira entrada no homelab" --project homelab
+sudo -u pie chmod -R go-rwx /srv/pie
+```
+
+O `pie doctor` deve mostrar `PIE_HOME: /srv/pie`, nenhum caminho `[relative]` e `Document Index: not created yet`.
+
+## 4. Fontes do índice (Syncthing)
+
+Liste as pastas sincronizadas em `/srv/pie/sources.conf`, uma por linha: nome estável e pasta (a pasta pode ter espaços).
+
+```text
+# nome      pasta
+obsidian    /srv/sync/obsidian
+documentos  /srv/sync/documentos
+```
+
+O usuário `pie` precisa de leitura nessas pastas. Em cada pasta, um `.pieignore` na raiz exclui o que não deve entrar (um padrão por linha; termine com `/` para pastas):
+
+```text
+Privado/
+*.excalidraw.md
+Templates/
+```
+
+Temporários e conflitos do Syncthing, `.obsidian/`, `.git` e arquivos ocultos já são ignorados. Teste uma vez à mão:
+
+```sh
+sudo -u pie /opt/pie/bin/pie-ingest-all
+sudo -u pie /opt/pie/bin/pie index stats
+sudo -u pie /opt/pie/bin/pie index search "backup"
+```
+
+## 5. Timers
+
+```sh
+sudo cp /opt/pie/src/deploy/systemd/pie-*.service /opt/pie/src/deploy/systemd/pie-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pie-ingest.timer pie-backup.timer
+systemctl list-timers 'pie-*'
+journalctl -u pie-ingest.service -n 50
+```
+
+O `pie-ingest.service` roda com `Nice=10`, `IOSchedulingClass=idle`, `CPUQuota=200%` e `MemoryMax=1.5G`, para conviver com os contêineres. As units usam `ProtectHome=read-only`: se as pastas sincronizadas ficarem fora de `/home` e de `/srv/pie`, inclua-as em `ReadOnlyPaths=` ou relaxe `ProtectSystem`.
+
+O backup cobre só o `pie.db`. O `index.db` é derivado: se ele se perder, `pie-ingest-all` o reconstrói a partir das pastas.
+
+## 6. Acesso do Claude via SSH
+
+No PC e no notebook, crie uma chave só para o MCP:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/pie_mcp -C "pie-mcp"
+```
+
+No servidor, em `~pie/.ssh/authorized_keys` (ou no da sua conta), prenda a chave ao wrapper. Se ela vazar, só abre o MCP:
+
+```text
+restrict,command="/opt/pie/bin/pie-mcp-wrapper" ssh-ed25519 AAAA... pie-mcp
+```
+
+No cliente, em `~/.ssh/config`:
+
+```text
+Host mac-homelab
+    HostName mac-homelab          # nome do MagicDNS do Tailscale, ou o IP
+    User pie
+    IdentityFile ~/.ssh/pie_mcp
+    IdentitiesOnly yes
+```
+
+Configuração do MCP no Claude Desktop (`claude_desktop_config.json`) ou no Claude Code (`.mcp.json` / `claude mcp add`):
+
+```json
+{ "mcpServers": { "pie": {
+    "command": "ssh",
+    "args": ["-T", "-o", "BatchMode=yes", "mac-homelab", "/opt/pie/bin/pie-mcp-wrapper"]
+} } }
+```
+
+Com o `command=` forçado, o último argumento é ignorado pelo servidor, mas deixe-o: documenta o que roda.
+
+**O stdout é do protocolo.** Qualquer texto que o shell do servidor imprima ao conectar (`.bashrc`, `motd` em shells não interativos) corrompe o MCP. No topo do `~/.bashrc` da conta:
+
+```sh
+[[ $- != *i* ]] && return
+```
+
+Teste do cliente, sem o Claude:
+
+```sh
+ssh -T -o BatchMode=yes mac-homelab /opt/pie/bin/pie-mcp-wrapper < /dev/null; echo "exit=$?"
+```
+
+Não deve aparecer nenhum texto no stdout. Erros de inicialização (por exemplo `pie.db not found`) vão para o stderr.
+
+Pelo SSH comum (com outra chave), o wrapper `/opt/pie/bin/pie` garante `PIE_HOME` e `umask` mesmo sem `.bashrc`:
+
+```sh
+ssh mac-homelab /opt/pie/bin/pie add "Ideia para o homelab" --project homelab
+```
+
+## 7. Piloto: medir no servidor
+
+Faça antes de confiar no uso diário. Anote os números no plano (`docs/plans/rag-homelab.md`, seção de orçamento).
+
+| O que | Como medir | Meta |
+|---|---|---|
+| RAM e tempo da ingestão inicial | `/usr/bin/time -v /opt/pie/bin/pie-ingest-all` → `Maximum resident set size`, `Elapsed` | RSS < 150 MB |
+| Ingestão incremental sem mudanças | `/usr/bin/time -v /opt/pie/bin/pie-ingest-all` de novo | segundos |
+| Tamanho em disco | `du -h /srv/pie/*.db*` | — |
+| Latência da busca | `pie evaluate retrieval perguntas.json` → p95 | ≤ 1,5 s |
+| Qualidade da busca | `pie evaluate retrieval perguntas.json` com ~30 perguntas sobre as suas notas | recall@5 ≥ 0,8 |
+| Saúde | `pie doctor` | sem `[ERROR]` |
+| Acesso do Claude | `pie audit list --since 1` depois de usar o Claude | uma linha por chamada, sem texto da consulta |
+
+O arquivo de perguntas com as suas notas é pessoal: guarde em `/srv/pie/`, nunca no repositório. O formato é o de `tests/fixtures/rag_eval/questions.json`. O resultado das paráfrases decide se vale implementar embeddings (PR 21 do plano).

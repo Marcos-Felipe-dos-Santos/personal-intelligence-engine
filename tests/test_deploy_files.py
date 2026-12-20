@@ -8,8 +8,6 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.xfail(reason="deploy files not written yet (PR 19)", strict=True)
-
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 SCRIPTS = ["pie", "pie-mcp-wrapper", "pie-ingest-all"]
 UNITS = ["pie-ingest.service", "pie-ingest.timer", "pie-backup.service", "pie-backup.timer"]

@@ -38,7 +38,7 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | pronto |
 | 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/` |
 | 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | pronto |
-| 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | — | a fazer |
+| 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | `deploy/debian-homelab` | pronto — piloto no servidor pendente |
 | 20 | `feat(index): parse PDF with pypdf` | — | a fazer |
 | 21 | `feat(index): add local embeddings and RRF hybrid search` | — | condicional (PR 14) |
 | 22 | `feat(sources): add Karakeep connector` | — | a fazer |

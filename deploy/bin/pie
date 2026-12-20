@@ -1,0 +1,10 @@
+#!/bin/sh
+# PIE CLI on the homelab: owner-only files and a fixed PIE_HOME, also for
+# non-interactive SSH ("ssh mac-homelab pie add ..."), which skips ~/.bashrc.
+# Install as /opt/pie/bin/pie and put /opt/pie/bin first in PATH.
+set -eu
+umask 077
+: "${PIE_HOME:=/srv/pie}"
+: "${PIE_VENV:=/opt/pie/.venv}"
+export PIE_HOME
+exec "$PIE_VENV/bin/pie" "$@"
