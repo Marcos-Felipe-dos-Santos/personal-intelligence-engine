@@ -44,7 +44,7 @@ def index_group() -> None:
     help="Skip files larger than this.",
 )
 def index_ingest(folder: Path, source_name: str, stability_seconds: float, max_bytes: int) -> None:
-    """Index Markdown and text files from FOLDER, incrementally."""
+    """Index Markdown, text and PDF files from FOLDER, incrementally."""
     config = Config()
     db = open_index_database(config.index_database_path)
     try:
