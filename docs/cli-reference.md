@@ -151,11 +151,11 @@ Search uses a SQLite FTS5 index over summary, project, tags and raw content. It 
 ### Document index (notes and documents)
 
 ```bash
-pie index ingest ~/Sync/obsidian --source obsidian
+pie index ingest ~/Sync/notes --source notes
 pie index stats
 pie index rebuild-search-index   # repair only
 pie index search "backup do servidor"
-pie index search "acao" --source obsidian --top-k 5
+pie index search "acao" --source notes --top-k 5
 ```
 
 Indexes Markdown, text and PDF files from a folder (for example one synced by Syncthing) into a separate, rebuildable `index.db` under `PIE_HOME`. Runs are incremental: unchanged files are skipped, moved files keep their document id, deleted files are marked as deleted, and identical copies are stored once. Syncthing temporaries and conflicts, `.obsidian/`, dotfiles and patterns listed in a `.pieignore` at the folder root are ignored; files modified in the last 30 seconds wait for the next run. PDFs need the `pdf` extra (`uv sync --frozen --extra pdf`); each page becomes a section (`p. 3`) and evidence offsets refer to the extracted text. A PDF without a text layer (a scan) or an encrypted one is recorded as skipped with the reason, a corrupt one as an error, and neither stops the run; PDFs may be up to 50 MB, text files 5 MB. Notes and documents do not go through extraction or review (see `docs/adr/0001-document-index-separate-from-journal.md`).

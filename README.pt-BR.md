@@ -43,7 +43,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
 ## Arquitetura
 
 ```text
- Syncthing ──► pastas (Obsidian, documentos)
+ Syncthing ──► pastas (notas, documentos)
                     │
    systemd timer ──► pie index ingest ──rw──► index.db   (derivado, reconstruível)
                       parse → normaliza → chunk → FTS5      documents · chunks · chunks_fts
@@ -116,7 +116,7 @@ Sem `uv`: `python -m venv .venv`, ative e rode `pip install -e ".[dev]"`. Defina
 pie add "Decidi usar SQLite como fonte de verdade" --project pie
 pie review list
 pie search "sqlite"
-pie index ingest ~/Sync/obsidian --source obsidian
+pie index ingest ~/Sync/notas --source notas
 pie index search "backup do servidor"
 pie-mcp                                  # servidor MCP via stdio (extra mcp)
 ```

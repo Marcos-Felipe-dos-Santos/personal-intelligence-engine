@@ -146,11 +146,11 @@ A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto
 ### Índice de documentos (notas e documentos)
 
 ```bash
-pie index ingest ~/Sync/obsidian --source obsidian
+pie index ingest ~/Sync/notas --source notas
 pie index stats
 pie index rebuild-search-index   # só para reparo
 pie index search "backup do servidor"
-pie index search "acao" --source obsidian --top-k 5
+pie index search "acao" --source notas --top-k 5
 ```
 
 Indexa arquivos Markdown, texto e PDF de uma pasta (por exemplo, sincronizada pelo Syncthing) num `index.db` separado e reconstruível dentro do `PIE_HOME`. A ingestão é incremental: arquivos sem mudança são pulados, arquivos movidos mantêm o id do documento, apagados são marcados como apagados e cópias idênticas são guardadas uma vez. Temporários e conflitos do Syncthing, `.obsidian/`, arquivos ocultos e padrões de um `.pieignore` na raiz da pasta são ignorados; arquivos modificados nos últimos 30 segundos ficam para a próxima execução. PDFs precisam do extra `pdf` (`uv sync --frozen --extra pdf`); cada página vira uma seção (`p. 3`) e os offsets do evidence span se referem ao texto extraído. Um PDF sem camada de texto (digitalizado) ou criptografado fica registrado como pulado, com o motivo, e um corrompido como erro; nenhum dos dois interrompe a ingestão. PDFs podem ter até 50 MB, arquivos de texto 5 MB. Notas e documentos não passam por extração nem revisão (veja `docs/adr/0001-document-index-separate-from-journal.md`).
