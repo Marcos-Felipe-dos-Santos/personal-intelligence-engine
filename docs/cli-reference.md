@@ -110,6 +110,16 @@ Task completion is not tracked yet; the report uses validation status to select 
 
 Reports are saved in `reports/`, cite structured/raw source entry IDs, and are ignored by Git.
 
+### Capture queue
+
+```bash
+pie queue status
+pie queue run          # categorize everything that is due, then exit
+pie queue run --once
+```
+
+Channels that cannot wait for the AI (the Telegram bot) save the text first and queue it: the raw entry, a unique message id and the queue row are written in one transaction, so a message is neither lost nor saved twice. A worker then categorizes one item at a time. If it dies, the item is taken again after 15 minutes; if the extractor fails, the item waits from 1 minute up to 6 hours between tries, for about six days, and then shows up as failed. `pie entries retry <id>` still works for any of them, except while a worker has it. The status never shows the text.
+
 ### Edit an entry under review
 
 ```bash

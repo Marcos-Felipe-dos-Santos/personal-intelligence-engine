@@ -1329,10 +1329,12 @@ def export_markdown() -> None:
 from personal_intelligence_engine.app.cli.areas_commands import areas_group  # noqa: E402
 from personal_intelligence_engine.app.cli.audit_commands import audit_group  # noqa: E402
 from personal_intelligence_engine.app.cli.index_commands import evaluate_retrieval, index_group  # noqa: E402
+from personal_intelligence_engine.app.cli.queue_commands import queue_group  # noqa: E402
 
 cli.add_command(index_group)
 cli.add_command(audit_group)
 cli.add_command(areas_group)
+cli.add_command(queue_group)
 
 
 @cli.group(name="mcp")

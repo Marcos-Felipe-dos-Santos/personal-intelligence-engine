@@ -125,6 +125,7 @@ pie-mcp                                  # second-brain MCP server (mcp extra); 
 | Command | Purpose |
 |---|---|
 | `pie add`, `pie review`, `pie entries` | Capture, review, edit, list, delete, restore and reprocess entries |
+| `pie queue` | Show and run the queue of captured messages |
 | `pie areas` | List, add, rename and archive life areas |
 | `pie search` | Search the journal |
 | `pie report` | Daily, weekly, project, decisions and tasks reports |

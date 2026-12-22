@@ -15,7 +15,6 @@ from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
     RawEntry,
-    RawEntryCreate,
     StructuredEntry,
     StructuredEntryRevision,
 )
@@ -36,6 +35,7 @@ from personal_intelligence_engine.app.domain.types import (
     ValidationStatus,
 )
 from personal_intelligence_engine.app.repositories.audit_repository import AuditRepository
+from personal_intelligence_engine.app.repositories.captures_repository import CapturesRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
@@ -43,6 +43,7 @@ from personal_intelligence_engine.app.repositories.revisions_repository import R
 from personal_intelligence_engine.app.services.areas_service import AreasService
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.backup_export_service import BackupExportService
+from personal_intelligence_engine.app.services.capture_service import CaptureService
 from personal_intelligence_engine.app.services.curation import (
     apply_overrides,
     decode_overrides,
@@ -52,6 +53,7 @@ from personal_intelligence_engine.app.services.curation import (
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
+from personal_intelligence_engine.app.services.queue_service import QueueService
 from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.app.services.reprocess_service import ReprocessService
 from personal_intelligence_engine.app.services.validation_service import ValidationService
@@ -59,6 +61,10 @@ from personal_intelligence_engine.app.services.validation_service import Validat
 if TYPE_CHECKING:
     # Optional adapter: imported only when the ollama backend is selected.
     from personal_intelligence_engine.app.adapters.local_llm_extractor import OllamaClient
+
+
+class AlreadyStructuredError(ValueError):
+    """The raw entry already has a structured entry, so there is nothing left to categorize."""
 
 
 class PIEApp:
@@ -89,6 +95,15 @@ class PIEApp:
         self.validation = ValidationService(self.entries_repo)
         self.markdown = MarkdownService(self.markdown_writer, self.entries_repo)
         self.audit = AuditService(self.audit_repo)
+        self.captures_repo = CapturesRepository(self.db)
+        self.captures = CaptureService(self.db, self.ingestion, self.audit, self.captures_repo)
+        self.queue = QueueService(
+            self.db,
+            self.captures_repo,
+            categorize=self._categorize_captured,
+            give_up=self._record_extraction_failure,
+            summarize_error=self._summarize_error,
+        )
         self.report = ReportService(
             self.entries_repo,
             self.reports_repo,
@@ -153,33 +168,13 @@ class PIEApp:
         Returns:
             Dict with entry_id, structured_entry_id, status, note_path.
         """
-        if not text.strip():
-            raise ValueError("Input text cannot be empty.")
         chosen_types = _check_types(types if types is not None else [entry_type] if entry_type else [])
         chosen_areas = _check_areas(self.areas.require(areas or []))
 
-        # 1. Ingest raw entry. This is committed before extraction so raw input
-        # is preserved if a configured extractor fails.
-        with self.db.transaction():
-            raw = self.ingestion.ingest(
-                RawEntryCreate(
-                    content=text,
-                    source=source,
-                    metadata_json=encode_overrides(project, chosen_types, tags, chosen_areas),
-                )
-            )
-
-            self.audit.log(
-                AuditLogCreate(
-                    raw_entry_id=raw.id,
-                    action=AuditAction.ENTRY_CREATED,
-                    actor="system",
-                    method="cli",
-                    input_hash=raw.content_hash,
-                    status=AuditStatus.SUCCESS,
-                )
-            )
-
+        # Committed before extraction, so the raw input survives a failing extractor.
+        raw = self.captures.save(
+            text, source, encode_overrides(project, chosen_types, tags, chosen_areas), method="cli"
+        )
         return self._process_raw_entry(
             raw, project=project, types=chosen_types, areas=chosen_areas, tags=tags, auto_approve=auto_approve
         )
@@ -190,7 +185,55 @@ class PIEApp:
         if raw is None:
             raise ValueError(f"No recoverable raw entry found for ID '{raw_entry_id}'.")
         overrides = decode_overrides(raw.metadata_json) or {}
-        return self._process_raw_entry(raw, **overrides)
+        return self.queue.run_now(raw.id, lambda: self._process_raw_entry(raw, **overrides))
+
+    def _categorize_captured(self, raw: RawEntry) -> dict:
+        """Structure a queued entry; if someone already did, return that entry."""
+        try:
+            return self._process_raw_entry(raw, **(decode_overrides(raw.metadata_json) or {}), record_failure=False)
+        except AlreadyStructuredError:
+            structured = self.entries_repo.get_structured_entry_by_raw_id(raw.id)
+            assert structured is not None
+            return self._entry_result(structured)
+
+    def _ensure_not_structured(self, raw: RawEntry) -> None:
+        if self.entries_repo.get_structured_entry_by_raw_id(raw.id) is not None:
+            raise AlreadyStructuredError(f"Entry '{raw.id}' was already categorized.")
+
+    def _record_extraction_failure(self, raw: RawEntry, exc: Exception) -> None:
+        with self.db.transaction():
+            self.entries_repo.update_raw_entry_status(
+                raw.id,
+                EntryStatus.ERROR.value,
+                datetime.now(UTC).isoformat(),
+            )
+            self.audit.log(
+                AuditLogCreate(
+                    raw_entry_id=raw.id,
+                    action=AuditAction.EXTRACTION_COMPLETED,
+                    actor="system",
+                    method=self._extractor_method(),
+                    model_name=self._extractor_model_name(),
+                    prompt_version=self._extractor_prompt_version(),
+                    status=AuditStatus.ERROR,
+                    error_message=self._summarize_error(exc, raw_text=raw.content),
+                )
+            )
+
+    def _entry_result(self, structured: StructuredEntry) -> dict:
+        return {
+            "entry_id": structured.raw_entry_id,
+            "structured_entry_id": structured.id,
+            "entry_type": structured.entry_type.value,
+            "types": entry_types(structured.entry_type, structured.structured_json),
+            "areas": entry_areas(structured.structured_json),
+            "project": structured.project,
+            "summary": structured.summary,
+            "confidence": structured.confidence,
+            "validation_status": structured.validation_status.value,
+            "note_path": str(self.config.notes_dir / f"{structured.id}.md"),
+            "status": "ok",
+        }
 
     def _process_raw_entry(
         self,
@@ -201,31 +244,17 @@ class PIEApp:
         areas: list[str] | None = None,
         tags: list[str] | None = None,
         auto_approve: bool = False,
+        record_failure: bool = True,
     ) -> dict:
         """Structure a preserved raw entry; pending entries can also be retried after a rollback."""
         text = raw.content
+        self._ensure_not_structured(raw)  # cheap check, before paying for the extraction
         # 2. Extract structured data
         try:
             extraction = self.extraction.extract(text)
         except Exception as exc:
-            with self.db.transaction():
-                self.entries_repo.update_raw_entry_status(
-                    raw.id,
-                    EntryStatus.ERROR.value,
-                    datetime.now(UTC).isoformat(),
-                )
-                self.audit.log(
-                    AuditLogCreate(
-                        raw_entry_id=raw.id,
-                        action=AuditAction.EXTRACTION_COMPLETED,
-                        actor="system",
-                        method=self._extractor_method(),
-                        model_name=self._extractor_model_name(),
-                        prompt_version=self._extractor_prompt_version(),
-                        status=AuditStatus.ERROR,
-                        error_message=self._summarize_error(exc, raw_text=text),
-                    )
-                )
+            if record_failure:
+                self._record_extraction_failure(raw, exc)
             raise
 
         # 2b. Apply user-provided overrides
@@ -240,6 +269,8 @@ class PIEApp:
         structured = None
         try:
             with self.db.transaction():
+                # Again under the write lock: another worker may have finished meanwhile.
+                self._ensure_not_structured(raw)
                 # Audit: extraction completed
                 self.audit.log(
                     AuditLogCreate(
@@ -320,18 +351,7 @@ class PIEApp:
                 note_path.unlink(missing_ok=True)
             raise
 
-        return {
-            "entry_id": raw.id,
-            "structured_entry_id": structured.id,
-            "entry_type": structured.entry_type.value,
-            "types": entry_types(structured.entry_type, structured.structured_json),
-            "areas": entry_areas(structured.structured_json),
-            "project": structured.project,
-            "confidence": structured.confidence,
-            "validation_status": structured.validation_status.value,
-            "note_path": generated.path,
-            "status": "ok",
-        }
+        return self._entry_result(structured)
 
     def generate_daily_report(self, date_str: str) -> dict:
         """Generate a daily report for the given date.

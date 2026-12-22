@@ -125,6 +125,7 @@ pie-mcp                                  # MCP do segundo cérebro (extra mcp); 
 | Comando | Para quê |
 |---|---|
 | `pie add`, `pie review`, `pie entries` | Capturar, revisar, editar, listar, apagar, restaurar e reprocessar entradas |
+| `pie queue` | Mostra e roda a fila de mensagens capturadas |
 | `pie areas` | Lista, cria, renomeia e arquiva áreas da vida |
 | `pie search` | Buscar no diário |
 | `pie report` | Relatórios diário, semanal, de projeto, de decisões e de tarefas |
