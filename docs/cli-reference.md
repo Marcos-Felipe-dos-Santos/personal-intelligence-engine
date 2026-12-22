@@ -337,7 +337,7 @@ pie evaluate extraction --backend fake --min-score 0.8
 ### Claude Haiku through your subscription (opt-in)
 
 ```bash
-export PIE_EXTRACTOR_BACKEND=claude          # or a chain tried in order: claude,fake
+export PIE_EXTRACTOR_BACKEND=claude          # or a chain tried in order: claude,local
 export PIE_CLAUDE_MODEL=haiku                # default
 export PIE_CLAUDE_TIMEOUT_SECONDS=90         # default
 pie doctor                                   # finds the command; add --deep for a real test call
@@ -346,6 +346,19 @@ pie doctor                                   # finds the command; add --deep for
 Each entry becomes one `claude -p` call of [Claude Code](https://code.claude.com/docs), signed in with your own account. It runs without tools, MCP servers, settings or a saved session, in an empty folder; the text goes through stdin, and only the variables the command needs are passed (never `ANTHROPIC_API_KEY`, which would bill the API). On a server, `claude setup-token` creates the token for `CLAUDE_CODE_OAUTH_TOKEN` in `$PIE_HOME/.env`. **Every entry that is not private goes to Anthropic and counts against your plan's limits.**
 
 The answer has types, areas, project, tags and summary. It goes to review when the model is unsure: low confidence, no area, an invalid type or a project PIE has never seen. The audit log records which backend and model answered.
+
+### Local model (opt-in)
+
+```bash
+llama-server -m model.gguf --host 127.0.0.1 --port 8080 --sleep-idle-seconds 300
+export PIE_EXTRACTOR_BACKEND=claude,local    # Claude first, the local model if it fails
+export PIE_LOCAL_BASE_URL=http://127.0.0.1:8080   # default
+export PIE_LOCAL_TIMEOUT_SECONDS=300              # default
+```
+
+The `local` backend talks to any OpenAI-compatible server (`/v1/chat/completions`), such as `llama-server` from [llama.cpp](https://github.com/ggml-org/llama.cpp). It uses the same prompt, schema and checks as Claude. Only addresses of this machine are accepted, and system proxies are ignored for them, so text handled by it never leaves the computer. No model has been measured yet; compare candidates with `pie evaluate extraction --cases messages --backend local`.
+
+### Chains and private entries
 
 In a chain, the next backend runs only if the previous one fails. Ending it with `fake` means a failure is classified by keywords right away; leaving `fake` out keeps the entry in the [queue](#capture-queue) until the AI is back.
 

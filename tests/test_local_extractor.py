@@ -9,8 +9,6 @@ import pytest
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 
-pytestmark = pytest.mark.xfail(strict=True, reason="there is no local OpenAI-compatible backend")
-
 ANSWER = {"types": ["log"], "areas": ["saude"], "project": None, "summary": "Dormiu mal", "tags": [], "confidence": 0.8}
 
 
@@ -104,7 +102,7 @@ def test_only_this_machine_is_allowed(make_app):
 @pytest.mark.parametrize("content", ["não é json", "[]", '{"types": []}'])
 def test_bad_answers_are_errors(make_app, server, content):
     server.content = content
-    with pytest.raises(ValueError, match="local model"):
+    with pytest.raises(ValueError, match="[Ll]ocal model"):
         make_app().add_entry("nota")
 
 

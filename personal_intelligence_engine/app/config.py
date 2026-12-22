@@ -67,6 +67,9 @@ class Config:
         claude_command: str | list[str] | None = None,
         claude_model: str | None = None,
         claude_timeout_seconds: int | float | str | None = None,
+        local_base_url: str | None = None,
+        local_model: str | None = None,
+        local_timeout_seconds: int | float | str | None = None,
         pie_home: str | Path | None = None,
     ) -> None:
         raw_home = pie_home or os.getenv("PIE_HOME")
@@ -99,6 +102,14 @@ class Config:
             if claude_timeout_seconds is not None
             else os.getenv("PIE_CLAUDE_TIMEOUT_SECONDS", "90"),
             "PIE_CLAUDE_TIMEOUT_SECONDS",
+        )
+        self.local_base_url = (local_base_url or os.getenv("PIE_LOCAL_BASE_URL") or "http://127.0.0.1:8080").strip()
+        self.local_model = (local_model or os.getenv("PIE_LOCAL_MODEL") or "").strip()
+        self.local_timeout_seconds = self._parse_timeout(
+            local_timeout_seconds
+            if local_timeout_seconds is not None
+            else os.getenv("PIE_LOCAL_TIMEOUT_SECONDS", "300"),
+            "PIE_LOCAL_TIMEOUT_SECONDS",
         )
         self.ollama_base_url = (ollama_base_url or os.getenv("PIE_OLLAMA_BASE_URL", "http://localhost:11434")).strip()
         self.ollama_model = (ollama_model if ollama_model is not None else os.getenv("PIE_OLLAMA_MODEL", "")).strip()

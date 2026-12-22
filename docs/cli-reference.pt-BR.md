@@ -330,7 +330,7 @@ pie evaluate extraction --backend fake --min-score 0.8
 ### Claude Haiku com a sua assinatura (opcional)
 
 ```bash
-export PIE_EXTRACTOR_BACKEND=claude          # ou uma cadeia, tentada em ordem: claude,fake
+export PIE_EXTRACTOR_BACKEND=claude          # ou uma cadeia, tentada em ordem: claude,local
 export PIE_CLAUDE_MODEL=haiku                # padrão
 export PIE_CLAUDE_TIMEOUT_SECONDS=90         # padrão
 pie doctor                                   # acha o comando; com --deep, faz uma chamada de teste real
@@ -339,6 +339,19 @@ pie doctor                                   # acha o comando; com --deep, faz u
 Cada entrada vira uma chamada `claude -p` do [Claude Code](https://code.claude.com/docs), com a sua conta. Ela roda sem ferramentas, servidores MCP, configurações nem sessão salva, numa pasta vazia; o texto vai por stdin, e só passam as variáveis de que o comando precisa (nunca a `ANTHROPIC_API_KEY`, que cobraria pela API). Num servidor, `claude setup-token` cria o token para `CLAUDE_CODE_OAUTH_TOKEN` em `$PIE_HOME/.env`. **Toda entrada que não for privada vai para a Anthropic e consome o limite do seu plano.**
 
 A resposta traz tipos, áreas, projeto, tags e resumo. A entrada vai para revisão quando o modelo fica em dúvida: confiança baixa, nenhuma área, tipo inválido ou projeto que o PIE nunca viu. A auditoria registra qual backend e qual modelo responderam.
+
+### Modelo local (opcional)
+
+```bash
+llama-server -m modelo.gguf --host 127.0.0.1 --port 8080 --sleep-idle-seconds 300
+export PIE_EXTRACTOR_BACKEND=claude,local    # Claude primeiro; se falhar, o modelo local
+export PIE_LOCAL_BASE_URL=http://127.0.0.1:8080   # padrão
+export PIE_LOCAL_TIMEOUT_SECONDS=300              # padrão
+```
+
+O backend `local` fala com qualquer servidor compatível com a API da OpenAI (`/v1/chat/completions`), como o `llama-server` do [llama.cpp](https://github.com/ggml-org/llama.cpp). Usa o mesmo prompt, esquema e conferências do Claude. Só aceita endereços desta máquina e ignora proxies do sistema para eles, então o texto que passa por ele nunca sai do computador. Nenhum modelo foi medido ainda; compare candidatos com `pie evaluate extraction --cases messages --backend local`.
+
+### Cadeias e entradas privadas
 
 Numa cadeia, o próximo backend só roda se o anterior falhar. Terminar com `fake` classifica a falha por palavras-chave na hora; sem o `fake`, a entrada espera na [fila](#fila-de-captura) até a IA voltar.
 

@@ -77,7 +77,8 @@ PIE_LLM_RETRY_BACKOFF_SECONDS=1
 
 | Message | Meaning | Suggested action |
 |---------|---------|------------------|
-| `Invalid extractor backend` | `PIE_EXTRACTOR_BACKEND` has an unknown name | Use `fake`, `ollama`, `claude`, or a list such as `claude,fake` |
+| `Invalid extractor backend` | `PIE_EXTRACTOR_BACKEND` has an unknown name | Use `fake`, `claude`, `local`, `ollama`, or a list such as `claude,local` |
+| `The local model server is not reachable` | `llama-server` is not running at `PIE_LOCAL_BASE_URL` | Start it and run `pie doctor` |
 | `The 'claude' command was not found` | Claude Code is not installed for this user | Install it or set `PIE_CLAUDE_COMMAND` to its full path |
 | `Claude failed ...` | Not signed in, or over the plan's limit | Run `claude` once as the same user; captures wait in `pie queue status` |
 | `Ollama model is not configured` | `PIE_OLLAMA_MODEL` is empty | Set it to an installed local model |

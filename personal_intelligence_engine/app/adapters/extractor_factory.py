@@ -7,11 +7,11 @@ from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtract
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.services.extraction_service import Extractor, ExtractorChain
 
-BACKENDS = ("fake", "ollama", "claude")
+BACKENDS = ("fake", "claude", "local", "ollama")
 
 
 def build_extractor(config: Config, context: ContextProvider) -> Extractor:
-    """The extractor for PIE_EXTRACTOR_BACKEND, such as 'fake' or 'claude,fake'."""
+    """The extractor for PIE_EXTRACTOR_BACKEND, such as 'fake' or 'claude,local'."""
     backends = [build_backend(name, config, context) for name in config.extractor_backends]
     return backends[0] if len(backends) == 1 else ExtractorChain(backends)
 
@@ -26,6 +26,15 @@ def build_backend(name: str, config: Config, context: ContextProvider) -> Extrac
             command=config.claude_command,
             model=config.claude_model,
             timeout_seconds=config.claude_timeout_seconds,
+            context=context,
+        )
+    if name == "local":
+        from personal_intelligence_engine.app.adapters.local_extractor import LocalExtractor
+
+        return LocalExtractor(
+            base_url=config.local_base_url,
+            model=config.local_model,
+            timeout_seconds=config.local_timeout_seconds,
             context=context,
         )
     if name == "ollama":
