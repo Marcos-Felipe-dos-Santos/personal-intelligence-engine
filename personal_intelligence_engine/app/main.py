@@ -792,6 +792,7 @@ class PIEApp:
             entry = self._format_entry_row(row)
             entry["raw_content"] = row["raw_content"]
             entry["match_source"] = row.get("match_source", "unknown")
+            entry["match"] = row["match"]
             results.append(entry)
         return results
 

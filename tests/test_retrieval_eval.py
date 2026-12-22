@@ -98,7 +98,7 @@ def test_fts_beats_like_where_accents_differ(report):
 
 def test_report_serializes_to_json(report):
     data = json.loads(json.dumps(report.as_dict()))
-    assert set(data["methods"]) == {"like", "fts"}
+    assert set(data["methods"]) == {"like", "fts", "fts-question"}
     assert {"recall", "mrr", "count"} <= set(data["methods"]["fts"]["overall"])
     assert data["k"] == 5
     assert data["mrr_k"] == 10

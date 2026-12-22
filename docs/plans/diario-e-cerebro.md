@@ -51,7 +51,7 @@ PRs empilhados, feitos em sequência. A coluna de estado é atualizada em cada P
 | # | PR | Tam. | Estado |
 |---|---|---|---|
 | 1 | `docs: plan the Telegram diary and the second brain` | P | pronto |
-| 2 | `fix(search): answer whole-question queries with an any-word fallback` | M | a fazer |
+| 2 | `fix(search): answer whole-question queries with an any-word fallback` | M | pronto |
 | 3 | `fix(index): parse documents outside the write transaction` | P | a fazer |
 | 4 | `feat(mcp): split the server into brain and diary scopes` | M | a fazer |
 | 5 | `feat(journal): support multiple types and life areas per entry` | G | a fazer |

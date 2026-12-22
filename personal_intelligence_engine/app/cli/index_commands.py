@@ -11,6 +11,7 @@ from pathlib import Path
 
 import click
 
+from personal_intelligence_engine.app.cli.output import APPROXIMATE_NOTE
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.evaluation import EvaluationReport, evaluate, evaluate_corpus, load_questions
@@ -18,6 +19,7 @@ from personal_intelligence_engine.index.health import rebuild_fts
 from personal_intelligence_engine.index.ingest import ingest_folder
 from personal_intelligence_engine.index.search import DEFAULT_TOP_K, MAX_TOP_K, search_docs
 from personal_intelligence_engine.index.sources.folder import DEFAULT_MAX_BYTES, DEFAULT_STABILITY_SECONDS
+from personal_intelligence_engine.storage.fts import MATCH_ANY
 from personal_intelligence_engine.storage.sqlite import connect_readonly
 
 
@@ -138,6 +140,8 @@ def index_search(query: str, source_name: str | None, top_k: int) -> None:
         click.echo("No documents found.")
         return
     click.echo(f"Document results ({len(result.hits)}):")
+    if result.match == MATCH_ANY:
+        click.echo(APPROXIMATE_NOTE)
     for hit in result.hits:
         location = hit.rel_path or hit.url or "?"
         click.echo("")
@@ -179,7 +183,11 @@ def index_rebuild_search_index() -> None:
 )
 @click.option("--json", "as_json", is_flag=True, help="Print the full report as JSON.")
 def evaluate_retrieval(questions_file: Path, corpus: Path | None, as_json: bool) -> None:
-    """Measure document search (recall@5, MRR@10, latency) for LIKE and FTS5 on QUESTIONS_FILE."""
+    """Measure document search (recall@5, MRR@10, latency) on QUESTIONS_FILE.
+
+    Methods: `like` (substring baseline) and `fts` use each question's short query;
+    `fts-question` searches with the whole question.
+    """
     config = Config()
     try:
         questions = load_questions(questions_file)
@@ -209,11 +217,11 @@ def evaluate_retrieval(questions_file: Path, corpus: Path | None, as_json: bool)
 def _print_report(report: EvaluationReport, total: int) -> None:
     click.echo(f"Retrieval evaluation: {total} questions, recall@{report.k}, MRR@{report.mrr_k}")
     click.echo("")
-    click.echo(f"{'method':<8}{'category':<12}{'n':>4}  {'recall':>7}  {'MRR':>6}")
+    click.echo(f"{'method':<14}{'category':<12}{'n':>4}  {'recall':>7}  {'MRR':>6}")
     for method, result in report.methods.items():
         rows = [*result.by_category.items(), ("all", result.overall)]
         for category, metrics in rows:
-            click.echo(f"{method:<8}{category:<12}{metrics.count:>4}  {metrics.recall:>7.2f}  {metrics.mrr:>6.2f}")
+            click.echo(f"{method:<14}{category:<12}{metrics.count:>4}  {metrics.recall:>7.2f}  {metrics.mrr:>6.2f}")
     click.echo("")
     for method, result in report.methods.items():
         click.echo(f"latency {method}: p50 {result.latency_ms_p50:.2f} ms, p95 {result.latency_ms_p95:.2f} ms")

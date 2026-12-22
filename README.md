@@ -86,7 +86,7 @@ PIE is heading towards two separate uses: a **diary** fed by Telegram messages t
 ## Limitations and pending work
 
 - **No pilot yet.** The install guide and timers were checked for syntax and in CI, not on a Debian machine running 24/7. RAM and time targets are estimates until the pilot measures them.
-- **Search is lexical.** On the synthetic corpus, FTS5 finds 100% of literal and accent-free questions and 0% of paraphrases. Embeddings only come in if evaluation on real notes justifies them.
+- **Search is lexical.** On the synthetic corpus, FTS5 finds 100% of literal and accent-free questions, with keywords or whole questions, and 30% to 70% of paraphrases. Embeddings only come in if evaluation on real notes justifies them.
 - **Heuristic extractor.** The default extractor classifies by keywords; its confidence does not measure real quality. Use `--project`, `--type` and `--tag` with `pie add`.
 - **No encryption at rest.** Files are plaintext, protected by 0600 permissions and the operating system. Backup encryption (age) is not implemented.
 - **Concurrency not tested end to end.** Ingest, MCP and `pie add` at the same time rely on `BEGIN IMMEDIATE` and a timeout, but the combined test planned in the roadmap does not exist yet.

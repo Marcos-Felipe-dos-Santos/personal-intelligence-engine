@@ -12,6 +12,7 @@ import click
 from pydantic import ValidationError
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
+from personal_intelligence_engine.app.cli.output import APPROXIMATE_NOTE
 from personal_intelligence_engine.app.config import Config, load_environment
 from personal_intelligence_engine.app.domain.types import EntryType
 from personal_intelligence_engine.app.evaluation.report import (
@@ -26,7 +27,7 @@ from personal_intelligence_engine.app.services.backup_export_service import DEFA
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.health import IndexHealth, index_health
 from personal_intelligence_engine.storage.filesystem import apply_private_umask
-from personal_intelligence_engine.storage.fts import find_first_match, query_terms, snippet_window
+from personal_intelligence_engine.storage.fts import MATCH_ALL, MATCH_ANY, locate_match, snippet_window
 
 EXTRACTION_QUALITY_FIXTURES = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "extraction_quality_cases.json"
 
@@ -58,10 +59,10 @@ def _shorten(value: str, limit: int = 90) -> str:
     return f"{preview[: limit - 3]}..."
 
 
-def _match_snippet(content: str, query: str, limit: int = 120) -> str:
+def _match_snippet(content: str, query: str, limit: int = 120, *, match: str = MATCH_ALL) -> str:
     """One-line preview of `content` centred on the first word that matches `query`."""
     preview = " ".join(content.split())
-    start, end = snippet_window(preview, find_first_match(preview, query_terms(query)), limit)
+    start, end = snippet_window(preview, locate_match(preview, query, match), limit)
     prefix = "..." if start > 0 else ""
     suffix = "..." if end < len(preview) else ""
     return f"{prefix}{preview[start:end]}{suffix}"
@@ -1160,6 +1161,8 @@ def search(
             return
 
         click.echo(f"Search results ({len(results)}):")
+        if results[0]["match"] == MATCH_ANY:
+            click.echo(APPROXIMATE_NOTE)
         for entry in results:
             click.echo("")
             click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
@@ -1170,7 +1173,7 @@ def search(
             click.echo(f"Validation:          {entry['validation_status']}")
             click.echo(f"Match Source:        {entry['match_source']}")
             click.echo(f"Summary:             {_shorten(entry['summary'])}")
-            click.echo(f"Snippet:             {_match_snippet(entry['raw_content'], query)}")
+            click.echo(f"Snippet:             {_match_snippet(entry['raw_content'], query, match=entry['match'])}")
     except (ValidationError, ValueError, OSError) as exc:
         raise click.ClickException(_format_cli_error(exc)) from exc
     finally:
