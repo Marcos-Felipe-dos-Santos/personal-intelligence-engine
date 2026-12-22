@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from personal_intelligence_engine.app.adapters.loopback import is_local_url, open_url
 from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 
@@ -105,7 +106,7 @@ class UrllibOllamaClient:
         )
 
         try:
-            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            with open_url(request, timeout_seconds) as response:
                 body = response.read().decode("utf-8")
         except TimeoutError as exc:
             raise LocalLLMTransientError("Ollama request timed out.") from exc
@@ -144,7 +145,7 @@ class UrllibOllamaClient:
         request = urllib.request.Request(url, method="GET")
 
         try:
-            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            with open_url(request, timeout_seconds) as response:
                 body = response.read().decode("utf-8")
         except TimeoutError as exc:
             raise LocalLLMTransientError("Ollama health check timed out.") from exc
@@ -197,7 +198,7 @@ class LocalLLMExtractor:
     ) -> None:
         self.base_url = self._validate_base_url(base_url, allow_remote=allow_remote)
         # PIE_ALLOW_REMOTE_OLLAMA can point to another machine: then the text leaves this one.
-        self.remote = (urllib.parse.urlparse(self.base_url).hostname or "").lower() not in self._LOCAL_HOSTNAMES
+        self.remote = not is_local_url(self.base_url)
         self.model = model.strip()
         self.model_name = self.model
         self.timeout_seconds = timeout_seconds
@@ -374,16 +375,13 @@ class LocalLLMExtractor:
             return prompt_path.read_text(encoding="utf-8")
         return _DEFAULT_PROMPT
 
-    _LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
-
     @staticmethod
     def _validate_base_url(base_url: str, *, allow_remote: bool = False) -> str:
         value = base_url.strip().rstrip("/")
         parsed = urllib.parse.urlparse(value)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise LocalLLMConfigurationError("Ollama base URL is invalid. Set PIE_OLLAMA_BASE_URL to an http(s) URL.")
-        hostname = (parsed.hostname or "").lower()
-        if not allow_remote and hostname not in LocalLLMExtractor._LOCAL_HOSTNAMES:
+        if not allow_remote and not is_local_url(value):
             raise LocalLLMConfigurationError(
                 "Remote Ollama URL blocked. Personal data would be sent to an "
                 "external host. Set PIE_ALLOW_REMOTE_OLLAMA=true to override."

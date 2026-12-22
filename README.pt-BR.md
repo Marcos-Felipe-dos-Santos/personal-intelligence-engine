@@ -30,7 +30,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
 
 ## O que já existe
 
-- **Diário curado:** `pie add` → extração (palavras-chave por padrão; Claude Haiku ou Ollama local opcionais, em cadeia) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
+- **Diário curado:** `pie add` → extração (palavras-chave por padrão; Claude Haiku ou modelo local opcionais, em cadeia) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
 - **Tipos e áreas da vida:** cada entrada tem até três tipos e três áreas, de uma lista que o usuário edita com `pie areas`; filtros e relatórios enxergam todos.
 - **Revisão humana:** aprovar, rejeitar e editar com histórico de revisões; o reprocess não sobrescreve edições, aprovações nem os overrides do `pie add`.
 - **Relatórios:** diário, semanal, por projeto, de decisões e de tarefas.
