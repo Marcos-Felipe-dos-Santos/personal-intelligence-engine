@@ -62,7 +62,10 @@ Only commit synthetic examples under `examples/` and synthetic fixtures under `t
 7. **Model output in structured_json**: Extracted data may contain sensitive interpretations.
    - *Mitigation*: All data stays local. Review `structured_entries` periodically.
 
-8. **Cloud LLM risk**: Cloud AIs are not required by PIE and are off by default. With `PIE_EXTRACTOR_BACKEND=claude`, the text of every entry that is not private, the area list and the project names go to Anthropic.
+8. **Chat exposure**: With the Telegram bot, every message passes through Telegram's servers, including those marked `privado:`. Bot chats are not end-to-end encrypted.
+   - *Mitigation*: Do not send passwords or anything Telegram must not see; use `pie add` on the server for those. The bot answers a single configured user, and the token lives only in `$PIE_HOME/.env`.
+
+9. **Cloud LLM risk**: Cloud AIs are not required by PIE and are off by default. With `PIE_EXTRACTOR_BACKEND=claude`, the text of every entry that is not private, the area list and the project names go to Anthropic.
    - *Mitigation*: Start sensitive entries with `privado:`; they never reach a remote backend, and the diary MCP server does not show them. Never store passwords in PIE. The default backend stays `fake`.
 
 ## Recommendations

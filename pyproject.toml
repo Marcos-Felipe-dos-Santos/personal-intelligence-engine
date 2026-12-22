@@ -48,6 +48,7 @@ pdf = [
 [project.scripts]
 pie = "personal_intelligence_engine.app.cli.commands:cli"
 pie-mcp = "personal_intelligence_engine.mcp_server.server:main"
+pie-bot = "personal_intelligence_engine.telegram_bot.run:main"
 
 [tool.setuptools.packages.find]
 include = ["personal_intelligence_engine*"]

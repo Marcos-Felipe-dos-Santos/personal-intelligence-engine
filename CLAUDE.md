@@ -11,7 +11,7 @@ Python 3.13+ + Click + SQLite + Pydantic. Sem nuvem obrigatória. Dependências 
 - Lint: `ruff check .`
 - Format: `ruff format .`
 - CLI: `pie doctor`, `pie add`, `pie entries list`, `pie search`, `pie review`,
-  `pie review edit`, `pie areas`, `pie queue`, `pie report`, `pie report decisions`, `pie report tasks`,
+  `pie review edit`, `pie areas`, `pie queue`, `pie bot` (`pie-bot`), `pie report`, `pie report decisions`, `pie report tasks`,
   `pie backup create`, `pie backup prune`, `pie export`, `pie entries reprocess`,
   `pie entries rebuild-search-index`, `pie index ingest/search/stats/rebuild-search-index`,
   `pie audit list/prune`, `pie evaluate extraction/retrieval`, `pie mcp serve` (`pie-mcp`)
@@ -24,7 +24,7 @@ CLI (cli/commands.py) -> PIEApp (main.py) -> Services -> Repositories -> storage
 `personal_intelligence_engine/storage/` e a base compartilhada (SQLite, migrations,
 conexao somente leitura, FTS, permissoes 0600) e NAO importa `app`. O indice de documentos
 (`index/`, banco `index.db`) tambem NAO importa `app`. So a CLI e o servidor MCP
-(`mcp_server/`) conhecem os dois lados. Planos em `docs/plans/` (atual:
+(`mcp_server/`) conhecem os dois lados; o bot (`telegram_bot/`) so conhece o diario. Planos em `docs/plans/` (atual:
 `diario-e-cerebro.md`) e decisoes nas ADRs em `docs/adr/`.
 
 Modulos principais:
@@ -35,6 +35,8 @@ Modulos principais:
 - app/repositories/ — database (Database(config) sobre storage), entries (busca FTS5), audit, reports, revisions
 - storage/ — sqlite (SQLiteDatabase, connect_readonly), filesystem (umask 077, restrict_to_owner), fts
 - index/ — ingestao incremental de pastas (Markdown, TXT, PDF), chunking, busca com evidence spans, avaliacao
+- telegram_bot/ — bot do diario (long polling, stdlib): receiver salva, worker categoriza e responde; o token nunca
+  pode aparecer em log ou erro
 - mcp_server/ — servidor MCP stdio; toda chamada vai para `mcp_access_log` (HMAC, nunca o texto)
 - app/adapters/ — fake_extractor, local_llm_extractor (Ollama), markdown_writer
 - app/config.py — Config a partir de env vars; `.env` só via load_environment() (CLI), escopo PIE_HOME
