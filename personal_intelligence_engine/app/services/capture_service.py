@@ -15,7 +15,7 @@ from personal_intelligence_engine.app.domain.types import AuditAction, AuditStat
 from personal_intelligence_engine.app.repositories.captures_repository import CapturesRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.services.audit_service import AuditService
-from personal_intelligence_engine.app.services.curation import encode_overrides
+from personal_intelligence_engine.app.services.curation import encode_overrides, is_private_text, mark_private
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 
 
@@ -38,6 +38,8 @@ class CaptureService:
         """Persist the raw text and its audit entry, committed on their own."""
         if not text.strip():
             raise ValueError("Input text cannot be empty.")
+        if is_private_text(text):
+            metadata_json = mark_private(metadata_json)
         with self._db.transaction():
             raw = self._ingestion.ingest(RawEntryCreate(content=text, source=source, metadata_json=metadata_json))
             self._audit.log(

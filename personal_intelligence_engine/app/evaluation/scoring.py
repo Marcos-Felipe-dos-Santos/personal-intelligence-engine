@@ -11,6 +11,8 @@ from enum import Enum
 from typing import Any
 
 FIELDS = ("entry_type", "project", "summary", "tags", "confidence")
+# Message cases list several types and areas instead of one type.
+LIST_FIELDS = ("types", "areas", "project", "summary")
 PASSING_SCORE = 0.80
 
 
@@ -36,6 +38,8 @@ def score_extraction(expected: dict[str, Any], actual: dict[str, Any] | Any) -> 
     """
     actual_data = _as_mapping(actual)
     notes: list[str] = []
+    if "types" in expected:
+        return _score_lists(expected, actual_data, notes)
 
     field_scores = {
         "entry_type": _score_entry_type(expected, actual_data, notes),
@@ -52,6 +56,35 @@ def score_extraction(expected: dict[str, Any], actual: dict[str, Any] | Any) -> 
         passed=total_score >= PASSING_SCORE,
         notes=notes,
     )
+
+
+def _score_lists(expected: dict[str, Any], actual: dict[str, Any], notes: list[str]) -> ExtractionQualityScore:
+    field_scores = {
+        "types": _score_set("types", expected, actual, notes),
+        "areas": _score_set("areas", expected, actual, notes),
+        "project": _score_project(expected, actual, notes),
+        "summary": _score_summary(expected, actual, notes),
+    }
+    total_score = round(sum(field_scores[name] for name in LIST_FIELDS) / len(LIST_FIELDS), 4)
+    return ExtractionQualityScore(total_score, field_scores, total_score >= PASSING_SCORE, notes)
+
+
+def _score_set(name: str, expected: dict[str, Any], actual: dict[str, Any], notes: list[str]) -> float:
+    """F1 between the expected and the actual labels (1.0 when both are empty)."""
+    wanted, got = labels(expected, name), labels(actual, name)
+    if wanted != got:
+        notes.append(f"{name}: expected {sorted(wanted) or '-'}, got {sorted(got) or '-'}")
+    return f1(len(wanted & got), len(got - wanted), len(wanted - got))
+
+
+def labels(data: dict[str, Any], name: str) -> set[str]:
+    return {_normalize_scalar(value) for value in data.get(name) or []}
+
+
+def f1(hits: int, extra: int, missing: int) -> float:
+    """F1 from counts; 1.0 when there was nothing to find and nothing was invented."""
+    total = 2 * hits + extra + missing
+    return round(2 * hits / total, 4) if total else 1.0
 
 
 def _score_entry_type(expected: dict[str, Any], actual: dict[str, Any], notes: list[str]) -> float:
@@ -136,6 +169,8 @@ def _as_mapping(actual: dict[str, Any] | Any) -> dict[str, Any]:
         "summary": getattr(actual, "summary", None),
         "confidence": getattr(actual, "confidence", None),
         "tags": getattr(actual, "tags", []),
+        "types": getattr(actual, "types", []),
+        "areas": getattr(actual, "areas", []),
     }
 
 

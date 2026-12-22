@@ -30,7 +30,7 @@ The CI badge shows the current state; this table is a dated snapshot. Follow the
 
 ## What already exists
 
-- **Curated journal:** `pie add` → extraction (heuristic by default, optional local Ollama) → Pydantic validation → SQLite → Markdown note. The original text (`raw_entries.content`) is immutable.
+- **Curated journal:** `pie add` → extraction (keywords by default; optional Claude Haiku or local Ollama, in a chain) → Pydantic validation → SQLite → Markdown note. The original text (`raw_entries.content`) is immutable.
 - **Types and life areas:** each entry has up to three types and three areas, from a list the user edits with `pie areas`; filters and reports see all of them.
 - **Human review:** approve, reject and edit with revision history; reprocessing never overwrites edits, review decisions or `pie add` overrides.
 - **Reports:** daily, weekly, per project, decisions and tasks.
@@ -59,7 +59,7 @@ The CI badge shows the current state; this table is a dated snapshot. Follow the
            both write the access log to pie.db; diary also writes reports
 ```
 
-The journal and the index do not import each other: `storage/` is the shared base (SQLite, migrations, read-only connection, 0600 permissions), and only the CLI and the MCP server know both sides. There is no LLM inside PIE: Claude generates the answers, over MCP ([ADR-0002](docs/adr/0002-no-llm-inside-pie.md)). Decisions are recorded in the [ADRs](docs/adr/).
+The journal and the index do not import each other: `storage/` is the shared base (SQLite, migrations, read-only connection, 0600 permissions), and only the CLI and the MCP server know both sides. An AI may categorize diary entries, if the user turns it on ([ADR-0007](docs/adr/0007-ai-categorization-swappable-backends.md)); answers come from Claude, over MCP. Decisions are recorded in the [ADRs](docs/adr/).
 
 | Layer | Technology |
 |---|---|
@@ -88,7 +88,7 @@ PIE is heading towards two separate uses: a **diary** fed by Telegram messages t
 
 - **No pilot yet.** The install guide and timers were checked for syntax and in CI, not on a Debian machine running 24/7. RAM and time targets are estimates until the pilot measures them.
 - **Search is lexical.** On the synthetic corpus, FTS5 finds 100% of literal and accent-free questions, with keywords or whole questions, and 30% to 70% of paraphrases. Embeddings only come in if evaluation on real notes justifies them.
-- **Heuristic extractor.** The default extractor classifies by keywords; its confidence does not measure real quality. Use `--project`, `--type` and `--tag` with `pie add`.
+- **Heuristic extractor.** The default extractor classifies by keywords; its confidence does not measure real quality. Use `--project`, `--type`, `--area` and `--tag` with `pie add`, or turn on the Claude backend, which sends the text to Anthropic (F1 0.93 for types and 0.89 for areas on 32 invented messages; keywords: 0.20 and 0.00).
 - **No encryption at rest.** Files are plaintext, protected by 0600 permissions and the operating system. Backup encryption (age) is not implemented.
 - **Concurrency not tested end to end.** Ingest, MCP and `pie add` at the same time rely on `BEGIN IMMEDIATE` and a timeout, but the combined test planned in the roadmap does not exist yet.
 - **Large modules.** `cli/commands.py` and `main.py` exceed a thousand lines; they are split only when a PR needs to touch them.
@@ -156,7 +156,7 @@ Green tests do not replace the pilot: server behaviour, memory use and search qu
 ## Documentation map
 
 - [Homelab RAG plan](docs/plans/rag-homelab.md) — direction, decisions, schema and PR sequence with status (Portuguese).
-- [Architecture decisions (ADRs)](docs/adr/) — journal separate from the index, no LLM in PIE, CPU embeddings, FTS5 before hybrid, MCP over SSH and a separate `index.db` (Portuguese).
+- [Architecture decisions (ADRs)](docs/adr/) — journal separate from the index, AI categorization with swappable backends, CPU embeddings, FTS5 before hybrid, MCP over SSH and a separate `index.db` (Portuguese).
 - [Homelab install guide](docs/deploy-homelab.md) — Debian 13, systemd, SSH and pilot checklist (Portuguese).
 - [Command reference](docs/cli-reference.md) — detailed usage and configuration.
 - [Privacy](docs/privacy.md) and [troubleshooting](docs/troubleshooting.md).

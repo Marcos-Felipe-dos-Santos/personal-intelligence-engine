@@ -8,8 +8,6 @@ import pytest
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 
-pytestmark = pytest.mark.xfail(strict=True, reason="there is no Claude backend nor extractor chain")
-
 FAKE_CLAUDE = '''
 import json, os, sys
 from pathlib import Path

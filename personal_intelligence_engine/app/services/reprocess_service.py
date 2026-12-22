@@ -25,7 +25,7 @@ from personal_intelligence_engine.app.repositories.entries_repository import Ent
 from personal_intelligence_engine.app.repositories.revisions_repository import RevisionsRepository
 from personal_intelligence_engine.app.services import curation
 from personal_intelligence_engine.app.services.audit_service import AuditService
-from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
+from personal_intelligence_engine.app.services.extraction_service import ExtractionService
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
 
 
@@ -41,7 +41,6 @@ class ReprocessService:
         extraction: ExtractionService,
         audit: AuditService,
         markdown_service: MarkdownService,
-        extractor: Extractor,
     ) -> None:
         self.config = config
         self.db = db
@@ -50,7 +49,6 @@ class ReprocessService:
         self.extraction = extraction
         self.audit = audit
         self.markdown_service = markdown_service
-        self.extractor = extractor
 
     def reprocess_entry(self, structured_entry_id: str, dry_run: bool = True) -> dict[str, Any]:
         """Reprocess a single structured entry by re-running extraction and validation.
@@ -76,13 +74,15 @@ class ReprocessService:
 
         # Re-run extraction, then keep what humans decided (overrides, edits, review)
         extraction, preserved = self._preserve_curation(
-            structured, self.extraction.extract(raw_content), old_tags
+            structured,
+            self.extraction.extract(raw_content, private=curation.is_private(structured.get("raw_metadata_json"))),
+            old_tags,
         )
 
         # Validate result; a human approval/rejection is never recomputed
         human_review = self._has_human_review(raw_entry_id)
         validation_status = "valid"
-        if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
+        if extraction.needs_review:
             validation_status = "needs_review"
         if human_review and validation_status != structured["validation_status"]:
             validation_status = structured["validation_status"]
@@ -180,22 +180,20 @@ class ReprocessService:
 
             # Update raw entry status
             raw_status = "processed"
-            if extraction.confidence < LOW_CONFIDENCE_THRESHOLD and not human_review:
+            if extraction.needs_review and not human_review:
                 raw_status = "needs_review"
             self.entries_repo.update_raw_entry_status(raw_entry_id, raw_status, updated_at)
 
             # Log audit logs
-            method_name = self._extractor_method()
-            model_name = self._extractor_model_name()
-            prompt_version = self._extractor_prompt_version()
+            answered_by = extraction.provenance or self.extraction.provenance()
 
             self.audit.log(AuditLogCreate(
                 raw_entry_id=raw_entry_id,
                 action=AuditAction.EXTRACTION_COMPLETED,
                 actor="system",
-                method=f"reprocess:{method_name}",
-                model_name=model_name,
-                prompt_version=prompt_version,
+                method=f"reprocess:{answered_by.method}",
+                model_name=answered_by.model_name,
+                prompt_version=answered_by.prompt_version,
                 status=AuditStatus.SUCCESS,
             ))
 
@@ -284,7 +282,8 @@ class ReprocessService:
                 preserved[field] = curation.HUMAN_EDIT
         if updates:
             extraction = extraction.model_copy(update=updates)
-        return extraction, preserved
+        chosen = {"types" if name == "entry_type" else name for name in human_fields}
+        return curation.resolve_doubts(extraction, chosen), preserved
 
     def _human_edited_fields(self, structured_entry_id: str) -> list[str]:
         fields: list[str] = []
@@ -299,19 +298,3 @@ class ReprocessService:
     def _has_human_review(self, raw_entry_id: str) -> bool:
         decisions = {AuditAction.REVIEW_APPROVED, AuditAction.REVIEW_REJECTED}
         return any(log.action in decisions for log in self.audit.get_logs_for_entry(raw_entry_id))
-
-    def _extractor_method(self) -> str:
-        if self.config.extractor_backend == "ollama":
-            return "ollama"
-        return "fake_extractor"
-
-    def _extractor_model_name(self) -> str:
-        if self.config.extractor_backend == "ollama":
-            return self.config.ollama_model
-        return "FakeExtractor"
-
-    def _extractor_prompt_version(self) -> str | None:
-        prompt_version = getattr(self.extractor, "prompt_version", None)
-        if isinstance(prompt_version, str) and prompt_version:
-            return prompt_version
-        return None

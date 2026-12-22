@@ -35,6 +35,8 @@ def render_extraction_evaluation_report(
         f"- **Average score:** {run.average_score:.2f}",
         f"- **Passed:** {passed}",
         f"- **Failed:** {failed}",
+        *[f"- **F1 of {name}:** {value:.2f}" for name, value in run.label_f1.items()],
+        f"- **Seconds per case:** {run.seconds_per_case:.2f}",
         "",
         "## Fixture Results",
         "",

@@ -64,6 +64,9 @@ class Config:
         index_database_path: str | Path | None = None,
         audit_key_path: str | Path | None = None,
         allow_remote_ollama: bool | str | None = None,
+        claude_command: str | list[str] | None = None,
+        claude_model: str | None = None,
+        claude_timeout_seconds: int | float | str | None = None,
         pie_home: str | Path | None = None,
     ) -> None:
         raw_home = pie_home or os.getenv("PIE_HOME")
@@ -86,6 +89,17 @@ class Config:
         self.audit_key_path = self._resolve_path(audit_key_path, "PIE_AUDIT_KEY_PATH", "secrets/audit.key")
         self.log_level = log_level or os.getenv("PIE_LOG_LEVEL", "INFO")
         self.extractor_backend = (extractor_backend or os.getenv("PIE_EXTRACTOR_BACKEND", "fake")).strip().lower()
+        # One backend, or a comma-separated chain tried in order ("claude,fake").
+        self.extractor_backends = [name.strip() for name in self.extractor_backend.split(",") if name.strip()]
+        command = claude_command or os.getenv("PIE_CLAUDE_COMMAND") or "claude"
+        self.claude_command = [command] if isinstance(command, str) else list(command)
+        self.claude_model = (claude_model or os.getenv("PIE_CLAUDE_MODEL") or "haiku").strip()
+        self.claude_timeout_seconds = self._parse_timeout(
+            claude_timeout_seconds
+            if claude_timeout_seconds is not None
+            else os.getenv("PIE_CLAUDE_TIMEOUT_SECONDS", "90"),
+            "PIE_CLAUDE_TIMEOUT_SECONDS",
+        )
         self.ollama_base_url = (ollama_base_url or os.getenv("PIE_OLLAMA_BASE_URL", "http://localhost:11434")).strip()
         self.ollama_model = (ollama_model if ollama_model is not None else os.getenv("PIE_OLLAMA_MODEL", "")).strip()
         self.llm_timeout_seconds = self._parse_timeout(
@@ -132,14 +146,14 @@ class Config:
         self.export_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _parse_timeout(value: int | float | str) -> float:
+    def _parse_timeout(value: int | float | str, name: str = "PIE_LLM_TIMEOUT_SECONDS") -> float:
         """Parse a positive timeout value in seconds."""
         try:
             timeout = float(value)
         except (TypeError, ValueError) as exc:
-            raise ValueError("PIE_LLM_TIMEOUT_SECONDS must be a positive number.") from exc
+            raise ValueError(f"{name} must be a positive number.") from exc
         if timeout <= 0:
-            raise ValueError("PIE_LLM_TIMEOUT_SECONDS must be a positive number.")
+            raise ValueError(f"{name} must be a positive number.")
         return timeout
 
     @staticmethod

@@ -93,6 +93,7 @@ PIE can optionally use `LocalLLMExtractor` with an Ollama-compatible local serve
 - `PIE_EXTRACTOR_BACKEND=fake` keeps the deterministic default.
 - `PIE_EXTRACTOR_BACKEND=ollama` selects the local LLM adapter.
 - Ollama must be configured with `PIE_OLLAMA_BASE_URL`, `PIE_OLLAMA_MODEL`, and `PIE_LLM_TIMEOUT_SECONDS`.
+- `PIE_EXTRACTOR_BACKEND=claude` selects Claude Haiku through the user's own Claude Code login; a comma-separated list is a chain tried in order ([ADR-0007](adr/0007-ai-categorization-swappable-backends.md)).
 - The adapter returns the same `ExtractionResult` schema as `FakeExtractor`.
 - LLM output is parsed as JSON and validated with Pydantic before persistence.
 - Invalid JSON, schema errors, timeouts, unavailable Ollama, and missing model configuration fail with controlled errors.

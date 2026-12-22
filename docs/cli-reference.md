@@ -334,6 +334,32 @@ pie evaluate extraction --backend fake --min-score 0.8
 
 `--min-score` exits with an error if the synthetic average falls below the threshold, keeping the report when `--output` is supplied. The current fake backend averages approximately 52.26%, with 0/9 cases meeting the 80% passing score, so the last command is expected to fail. The lexical score includes confidence expectations that differ from the heuristic calibration and does not measure semantic accuracy.
 
+### Claude Haiku through your subscription (opt-in)
+
+```bash
+export PIE_EXTRACTOR_BACKEND=claude          # or a chain tried in order: claude,fake
+export PIE_CLAUDE_MODEL=haiku                # default
+export PIE_CLAUDE_TIMEOUT_SECONDS=90         # default
+pie doctor                                   # finds the command; add --deep for a real test call
+```
+
+Each entry becomes one `claude -p` call of [Claude Code](https://code.claude.com/docs), signed in with your own account. It runs without tools, MCP servers, settings or a saved session, in an empty folder; the text goes through stdin, and only the variables the command needs are passed (never `ANTHROPIC_API_KEY`, which would bill the API). On a server, `claude setup-token` creates the token for `CLAUDE_CODE_OAUTH_TOKEN` in `$PIE_HOME/.env`. **Every entry that is not private goes to Anthropic and counts against your plan's limits.**
+
+The answer has types, areas, project, tags and summary. It goes to review when the model is unsure: low confidence, no area, an invalid type or a project PIE has never seen. The audit log records which backend and model answered.
+
+In a chain, the next backend runs only if the previous one fails. Ending it with `fake` means a failure is classified by keywords right away; leaving `fake` out keeps the entry in the [queue](#capture-queue) until the AI is back.
+
+**Private entries.** Start the text with `privado:` and it never goes to a remote backend, not even in a retry or a reprocess. A local backend in the chain handles it; without one, it is classified by keywords and waits for review. Private entries are also left out of the diary MCP server and of the reports it writes, and their projects are not named to the model.
+
+Compare backends on 32 invented chat-style messages:
+
+```bash
+pie evaluate extraction --cases messages
+pie evaluate extraction --cases messages --backend claude --workers 4   # uses your subscription
+```
+
+Measured on 2026-12-22: keywords F1 0.20 for types and 0.00 for areas; Haiku (`claude-haiku-5-5`) 0.93 and 0.89, about 3.6 s per message.
+
 See [docs/troubleshooting.md](troubleshooting.md) for Ollama health checks, retry settings, and common error messages.
 
 ## Configuration

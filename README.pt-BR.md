@@ -30,7 +30,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
 
 ## O que já existe
 
-- **Diário curado:** `pie add` → extração (heurística por padrão, Ollama local opcional) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
+- **Diário curado:** `pie add` → extração (palavras-chave por padrão; Claude Haiku ou Ollama local opcionais, em cadeia) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
 - **Tipos e áreas da vida:** cada entrada tem até três tipos e três áreas, de uma lista que o usuário edita com `pie areas`; filtros e relatórios enxergam todos.
 - **Revisão humana:** aprovar, rejeitar e editar com histórico de revisões; o reprocess não sobrescreve edições, aprovações nem os overrides do `pie add`.
 - **Relatórios:** diário, semanal, por projeto, de decisões e de tarefas.
@@ -59,7 +59,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
            os dois gravam o log de acesso no pie.db; o diário também grava relatórios
 ```
 
-O diário e o índice não se importam: `storage/` é a base compartilhada (SQLite, migrations, conexão somente leitura, permissões 0600), e só a CLI e o servidor MCP conhecem os dois lados. Não há LLM dentro do PIE: quem gera respostas é o Claude, via MCP ([ADR-0002](docs/adr/0002-no-llm-inside-pie.md)). As decisões estão nas [ADRs](docs/adr/).
+O diário e o índice não se importam: `storage/` é a base compartilhada (SQLite, migrations, conexão somente leitura, permissões 0600), e só a CLI e o servidor MCP conhecem os dois lados. Uma IA pode categorizar as entradas do diário, se o usuário ligar ([ADR-0007](docs/adr/0007-ai-categorization-swappable-backends.md)); quem gera respostas é o Claude, via MCP. As decisões estão nas [ADRs](docs/adr/).
 
 | Camada | Tecnologias |
 |---|---|
@@ -88,7 +88,7 @@ O PIE caminha para dois usos separados: um **diário** alimentado por mensagens 
 
 - **Sem piloto ainda.** O guia de instalação e os timers foram testados por sintaxe e no CI, não num Debian rodando 24/7. As metas de RAM e tempo são estimativas até o piloto medir.
 - **A busca é lexical.** No corpus sintético, o FTS5 acerta 100% das perguntas literais e sem acento, com palavras-chave ou pergunta inteira, e de 30% a 70% das paráfrases. Embeddings só entram se a avaliação com notas reais justificar.
-- **Extrator heurístico.** O extrator padrão classifica por palavras-chave; a confiança dele não mede qualidade real. Use `--project`, `--type` e `--tag` no `pie add`.
+- **Extrator heurístico.** O extrator padrão classifica por palavras-chave; a confiança dele não mede qualidade real. Use `--project`, `--type`, `--area` e `--tag` no `pie add`, ou ligue o backend do Claude, que envia o texto à Anthropic (F1 de 0,93 nos tipos e 0,89 nas áreas em 32 mensagens inventadas; palavras-chave: 0,20 e 0,00).
 - **Sem criptografia em repouso.** Os arquivos ficam em texto claro, protegidos por permissões 0600 e pelo sistema operacional. Criptografia de backups (age) não foi implementada.
 - **Concorrência não testada de ponta a ponta.** Ingestão, MCP e `pie add` ao mesmo tempo usam `BEGIN IMMEDIATE` e timeout, mas o teste combinado previsto no plano ainda não existe.
 - **Módulos grandes.** `cli/commands.py` e `main.py` passam de mil linhas; são divididos só quando um PR precisa mexer neles.
@@ -156,7 +156,7 @@ Testes verdes não substituem o piloto: o comportamento no servidor, o uso de me
 ## Mapa da documentação
 
 - [Plano do RAG no homelab](docs/plans/rag-homelab.md) — direção, decisões, schema e sequência de PRs com status.
-- [Decisões arquiteturais (ADRs)](docs/adr/) — diário separado do índice, sem LLM no PIE, embeddings na CPU, FTS5 antes do híbrido, MCP via SSH e `index.db` separado.
+- [Decisões arquiteturais (ADRs)](docs/adr/) — diário separado do índice, categorização por IA com backend trocável, embeddings na CPU, FTS5 antes do híbrido, MCP via SSH e `index.db` separado.
 - [Guia de instalação no homelab](docs/deploy-homelab.md) — Debian 13, systemd, SSH e checklist do piloto.
 - [Referência de comandos](docs/cli-reference.pt-BR.md) — uso detalhado e configuração.
 - [Privacidade](docs/privacy.md) e [solução de problemas](docs/troubleshooting.md).
