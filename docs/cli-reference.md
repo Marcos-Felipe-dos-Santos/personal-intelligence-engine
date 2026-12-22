@@ -116,11 +116,26 @@ Reports are saved in `reports/`, cite structured/raw source entry IDs, and are i
 pie review edit <structured_entry_id> --summary "New summary"
 pie review edit <structured_entry_id> --project PIE
 pie review edit <structured_entry_id> --entry-type decision
+pie review edit <structured_entry_id> --type decision --type candidate_task --area casa --tag rede
 ```
 
-Edits one or more structured fields (`summary`, `project`, `entry_type`) while preserving `raw_entries.content` unchanged. Records a before/after revision in `structured_entry_revisions` and writes an audit log entry. Regenerates the Markdown note after a successful edit.
+Edits one or more structured fields (`summary`, `project`, types, areas, tags) while preserving `raw_entries.content` unchanged. Records a before/after revision in `structured_entry_revisions` and writes an audit log entry. Regenerates the Markdown note after a successful edit.
 
-To clear the project, use `--project " "`; whitespace also works in shells that discard empty arguments.
+To clear the project, use `--project " "`; whitespace also works in shells that discard empty arguments. New types, areas and tags replace the current ones; `--clear-areas` and `--clear-tags` remove them all.
+
+### Types and life areas
+
+```bash
+pie add "Decidi trocar o roteador, falta comprar" --type decision --type candidate_task --area casa
+pie areas list
+pie areas add "Viagens" --description "roteiros, passagens, hospedagem"
+pie areas rename saude "Bem-estar"
+pie areas archive lazer
+pie entries list --area casa
+pie search "roteador" --type candidate_task --area casa
+```
+
+An entry can have up to three types and three life areas. The first type is the main one; filters, reports and the MCP tools also match the others, so a decision that is also a task shows up in both reports. Areas come from a fixed list that only you change: an unknown area is an error in the CLI, and one suggested by an extractor is dropped and recorded in the entry (`extra.unknown_areas`). Renaming keeps the area id, and archiving leaves existing entries as they are.
 
 ### List entries
 
@@ -260,7 +275,7 @@ pie entries reprocess --status needs_review
 >
 > Batch reprocessing is transactional per entry, not all-or-nothing for the whole batch. If an entry fails before the database commit, its changes are rolled back while earlier successful entries remain applied. A subsequent note write failure is reported separately and does not undo committed data. The command output reports total selected, total applied, total failed, applied IDs, failed IDs, and a short error per failed ID. `raw_entries.content` is never edited by reprocessing.
 >
-> Reprocessing keeps human decisions: values given to `pie add --project/--type/--tag` are reapplied, fields changed with `pie review edit` keep the edited value, and an approved or rejected entry keeps its validation status. The output lists what was kept on a `Preserved:` line. Entries created before add-time overrides were stored keep their current project, type and tags.
+> Reprocessing keeps human decisions: values given to `pie add --project/--type/--area/--tag` are reapplied, fields changed with `pie review edit` keep the edited value, and an approved or rejected entry keeps its validation status. The output lists what was kept on a `Preserved:` line. Entries created before add-time overrides were stored keep their current project, type and tags.
 
 ## Optional Local LLM Extraction
 

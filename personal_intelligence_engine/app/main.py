@@ -16,7 +16,16 @@ from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
     RawEntry,
     RawEntryCreate,
+    StructuredEntry,
     StructuredEntryRevision,
+)
+from personal_intelligence_engine.app.domain.taxonomy import (
+    MAX_AREAS,
+    MAX_TYPES,
+    entry_areas,
+    entry_tags,
+    entry_types,
+    payload_of,
 )
 from personal_intelligence_engine.app.domain.types import (
     LOW_CONFIDENCE_THRESHOLD,
@@ -31,9 +40,15 @@ from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
 from personal_intelligence_engine.app.repositories.revisions_repository import RevisionsRepository
+from personal_intelligence_engine.app.services.areas_service import AreasService
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.backup_export_service import BackupExportService
-from personal_intelligence_engine.app.services.curation import apply_overrides, decode_overrides, encode_overrides
+from personal_intelligence_engine.app.services.curation import (
+    apply_overrides,
+    decode_overrides,
+    encode_overrides,
+    merge_tags,
+)
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
@@ -69,7 +84,8 @@ class PIEApp:
 
         # Services
         self.ingestion = IngestionService(self.entries_repo)
-        self.extraction = ExtractionService(self.extractor)
+        self.areas = AreasService(self.db)
+        self.extraction = ExtractionService(self.extractor, self.areas)
         self.validation = ValidationService(self.entries_repo)
         self.markdown = MarkdownService(self.markdown_writer, self.entries_repo)
         self.audit = AuditService(self.audit_repo)
@@ -117,6 +133,8 @@ class PIEApp:
         *,
         project: str | None = None,
         entry_type: str | None = None,
+        types: list[str] | None = None,
+        areas: list[str] | None = None,
         tags: list[str] | None = None,
         auto_approve: bool = False,
     ) -> dict:
@@ -127,6 +145,8 @@ class PIEApp:
             source: Source identifier (default: "cli").
             project: Optional project name override.
             entry_type: Optional entry type override (must be a valid EntryType value).
+            types: Optional list of types, main one first; replaces entry_type.
+            areas: Optional list of life areas (ids or names from 'pie areas list').
             tags: Optional list of tags to merge with extracted tags.
             auto_approve: If True, skip needs_review even for low-confidence entries.
 
@@ -135,6 +155,8 @@ class PIEApp:
         """
         if not text.strip():
             raise ValueError("Input text cannot be empty.")
+        chosen_types = _check_types(types if types is not None else [entry_type] if entry_type else [])
+        chosen_areas = _check_areas(self.areas.require(areas or []))
 
         # 1. Ingest raw entry. This is committed before extraction so raw input
         # is preserved if a configured extractor fails.
@@ -143,7 +165,7 @@ class PIEApp:
                 RawEntryCreate(
                     content=text,
                     source=source,
-                    metadata_json=encode_overrides(project, entry_type, tags),
+                    metadata_json=encode_overrides(project, chosen_types, tags, chosen_areas),
                 )
             )
 
@@ -158,7 +180,9 @@ class PIEApp:
                 )
             )
 
-        return self._process_raw_entry(raw, project=project, entry_type=entry_type, tags=tags, auto_approve=auto_approve)
+        return self._process_raw_entry(
+            raw, project=project, types=chosen_types, areas=chosen_areas, tags=tags, auto_approve=auto_approve
+        )
 
     def retry_raw_entry(self, raw_entry_id: str) -> dict:
         """Retry an unstructured pending/error entry without creating or editing raw text."""
@@ -173,7 +197,8 @@ class PIEApp:
         raw: RawEntry,
         *,
         project: str | None = None,
-        entry_type: str | None = None,
+        types: list[str] | None = None,
+        areas: list[str] | None = None,
         tags: list[str] | None = None,
         auto_approve: bool = False,
     ) -> dict:
@@ -203,11 +228,12 @@ class PIEApp:
                 )
             raise
 
-        # 2b. Apply user-provided overrides (project, entry_type, tags)
+        # 2b. Apply user-provided overrides
         extraction = apply_overrides(
             extraction,
             project=project,
-            entry_type=entry_type,
+            types=types,
+            areas=areas,
             tags=tags,
         )
 
@@ -298,6 +324,8 @@ class PIEApp:
             "entry_id": raw.id,
             "structured_entry_id": structured.id,
             "entry_type": structured.entry_type.value,
+            "types": entry_types(structured.entry_type, structured.structured_json),
+            "areas": entry_areas(structured.structured_json),
             "project": structured.project,
             "confidence": structured.confidence,
             "validation_status": structured.validation_status.value,
@@ -569,6 +597,9 @@ class PIEApp:
         summary: str | None = None,
         project: str | None = None,
         entry_type: str | None = None,
+        types: list[str] | None = None,
+        areas: list[str] | None = None,
+        tags: list[str] | None = None,
     ) -> dict:
         """Edit structured fields of an entry, preserving raw content and recording a revision.
 
@@ -576,17 +607,26 @@ class PIEApp:
             structured_entry_id: ID of the structured entry to edit.
             summary: New summary text (optional).
             project: New project name (optional). Pass "" to clear to NULL.
-            entry_type: New entry type value (optional).
+            entry_type: New single entry type (optional).
+            types: New list of types, main one first (optional); replaces entry_type.
+            areas: New list of life areas (optional). Pass [] to clear.
+            tags: New list of tags (optional). Pass [] to clear.
 
         Returns:
             Dict with before/after snapshots, changed_fields, structured_entry_id, message.
         """
-        if summary is None and project is None and entry_type is None:
-            raise ValueError("Specify at least one field to edit (summary, project, entry_type).")
+        if types is None and entry_type is not None:
+            types = [entry_type]
+        if all(value is None for value in (summary, project, types, areas, tags)):
+            raise ValueError("Specify at least one field to edit (summary, project, types, areas, tags).")
 
         # Validate field values before any DB access
         if summary is not None and not summary.strip():
             raise ValueError("summary must not be empty.")
+        if types is not None and not types:
+            raise ValueError("an entry needs at least one type.")
+        new_types = _check_types(types) if types is not None else None
+        new_areas = _check_areas(self.areas.require(areas)) if areas is not None else None
         # get_entry_detail enforces deleted_at IS NULL on both tables, so it
         # naturally blocks edits on soft-deleted entries and provides raw_content.
         detail = self.entries_repo.get_entry_detail(structured_entry_id)
@@ -601,18 +641,27 @@ class PIEApp:
             raise RuntimeError(f"Inconsistency: structured entry '{structured_entry_id}' missing after detail fetch.")
 
         # Parse current structured_json to keep embedded fields in sync
-        try:
-            payload = json.loads(structured.structured_json or "{}")
-        except json.JSONDecodeError:
-            payload = {}
+        payload = payload_of(structured.structured_json)
+        before = _editable_fields(structured)
 
         new_summary = summary if summary is not None else structured.summary
         new_project = (project.strip() or None) if project is not None else structured.project
-        new_entry_type = EntryType(entry_type) if entry_type is not None else structured.entry_type
+        new_types = new_types or before["types"]
+        new_entry_type = EntryType(new_types[0])
+        after = {
+            "summary": new_summary,
+            "project": new_project,
+            "entry_type": new_entry_type.value,
+            "types": new_types,
+            "areas": new_areas if new_areas is not None else before["areas"],
+            "tags": merge_tags(tags) if tags is not None else before["tags"],
+        }
 
-        payload["summary"] = new_summary
-        payload["project"] = new_project
-        payload["entry_type"] = new_entry_type.value
+        # Fields the user did not touch are left out, so an old payload gains nothing new.
+        payload.update({key: after[key] for key in ("summary", "project", "entry_type")})
+        payload.update({key: after[key] for key in ("types", "areas", "tags") if after[key] != before[key]})
+        if "types" in payload:
+            payload["types"] = after["types"]
         new_structured_json = json.dumps(payload, ensure_ascii=False)
 
         updated_at = datetime.now(UTC).isoformat()
@@ -648,22 +697,18 @@ class PIEApp:
             for key in ["entry_type", "project", "summary", "structured_json"]
             if before_dict[key] != after_dict[key]
         ]
+        # The lists live inside structured_json; name them so reprocessing knows what the user chose.
+        if before["types"][1:] != after["types"][1:]:
+            changed_fields.append("types")
+        changed_fields.extend(key for key in ("areas", "tags") if before[key] != after[key])
 
         # Early return when nothing actually changed — avoids polluting audit history
         if not changed_fields:
             return {
                 "structured_entry_id": structured_entry_id,
                 "raw_entry_id": structured.raw_entry_id,
-                "before": {
-                    "summary": structured.summary,
-                    "project": structured.project,
-                    "entry_type": structured.entry_type.value,
-                },
-                "after": {
-                    "summary": new_summary,
-                    "project": new_project,
-                    "entry_type": new_entry_type.value,
-                },
+                "before": before,
+                "after": after,
                 "changed_fields": [],
                 "message": "No changes detected.",
             }
@@ -718,16 +763,8 @@ class PIEApp:
         return {
             "structured_entry_id": structured_entry_id,
             "raw_entry_id": structured.raw_entry_id,
-            "before": {
-                "summary": structured.summary,
-                "project": structured.project,
-                "entry_type": structured.entry_type.value,
-            },
-            "after": {
-                "summary": new_summary,
-                "project": new_project,
-                "entry_type": new_entry_type.value,
-            },
+            "before": before,
+            "after": after,
             "changed_fields": changed_fields,
             "message": f"Entry updated. {len(changed_fields)} field(s) changed.",
             **projection,
@@ -748,6 +785,7 @@ class PIEApp:
         *,
         entry_type: str | None = None,
         project: str | None = None,
+        area: str | None = None,
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
@@ -755,6 +793,7 @@ class PIEApp:
         rows = self.entries_repo.list_entries(
             entry_type=entry_type,
             project=project,
+            area=self.areas.resolve(area) if area else None,
             validation_status=validation_status,
             limit=limit,
         )
@@ -776,6 +815,7 @@ class PIEApp:
         *,
         entry_type: str | None = None,
         project: str | None = None,
+        area: str | None = None,
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
@@ -784,6 +824,7 @@ class PIEApp:
             query,
             entry_type=entry_type,
             project=project,
+            area=self.areas.resolve(area) if area else None,
             validation_status=validation_status,
             limit=limit,
         )
@@ -951,22 +992,16 @@ class PIEApp:
     @staticmethod
     def _format_review_entry(row: dict) -> dict:
         """Convert a review query row into CLI-friendly data."""
-        tags = []
-        try:
-            payload = json.loads(row.get("structured_json") or "{}")
-        except json.JSONDecodeError:
-            payload = {}
-        if isinstance(payload.get("tags"), list):
-            tags = [str(tag) for tag in payload["tags"]]
-
         return {
             "structured_entry_id": row["structured_entry_id"],
             "raw_entry_id": row["raw_entry_id"],
             "entry_type": row["entry_type"],
+            "types": entry_types(row["entry_type"], row.get("structured_json")),
+            "areas": entry_areas(row.get("structured_json")),
             "project": row["project"],
             "summary": row["summary"],
             "confidence": row["confidence"],
-            "tags": tags,
+            "tags": entry_tags(row.get("structured_json")),
             "validation_status": row["validation_status"],
             "raw_content": row["raw_content"],
             "created_at": row["created_at"],
@@ -975,22 +1010,16 @@ class PIEApp:
     @staticmethod
     def _format_entry_row(row: dict) -> dict:
         """Convert an entries query row into CLI-friendly data."""
-        tags = []
-        try:
-            payload = json.loads(row.get("structured_json") or "{}")
-        except json.JSONDecodeError:
-            payload = {}
-        if isinstance(payload.get("tags"), list):
-            tags = [str(tag) for tag in payload["tags"]]
-
         return {
             "structured_entry_id": row["structured_entry_id"],
             "raw_entry_id": row["raw_entry_id"],
             "entry_type": row["entry_type"],
+            "types": entry_types(row["entry_type"], row.get("structured_json")),
+            "areas": entry_areas(row.get("structured_json")),
             "project": row["project"],
             "summary": row["summary"],
             "confidence": row["confidence"],
-            "tags": tags,
+            "tags": entry_tags(row.get("structured_json")),
             "validation_status": row["validation_status"],
             "structured_json": row.get("structured_json", "{}"),
             "created_at": row["created_at"],
@@ -1005,6 +1034,31 @@ class PIEApp:
         if len(message) > 240:
             return f"{message[:237]}..."
         return message
+
+
+def _check_types(types: list[str]) -> list[str]:
+    values = list(dict.fromkeys(EntryType(value).value for value in types))
+    if len(values) > MAX_TYPES:
+        raise ValueError(f"an entry can have at most {MAX_TYPES} types.")
+    return values
+
+
+def _check_areas(areas: list[str]) -> list[str]:
+    if len(areas) > MAX_AREAS:
+        raise ValueError(f"an entry can have at most {MAX_AREAS} areas.")
+    return areas
+
+
+def _editable_fields(entry: StructuredEntry) -> dict:
+    """The fields a person can edit, as they are now."""
+    return {
+        "summary": entry.summary,
+        "project": entry.project,
+        "entry_type": entry.entry_type.value,
+        "types": entry_types(entry.entry_type, entry.structured_json),
+        "areas": entry_areas(entry.structured_json),
+        "tags": entry_tags(entry.structured_json),
+    }
 
 
 def check_extractor_backend(

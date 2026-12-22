@@ -115,7 +115,8 @@ pie add "Decidir manter SQLite como fonte de verdade" --project PIE --type decis
 
 Options:
 - `--project <name>`: Associates the entry to a specific project.
-- `--type <type>`: Overrides the extracted type (e.g. `decision`, `idea`, `problem`, `candidate_task`).
+- `--type <type>`: Overrides the extracted type (e.g. `decision`, `idea`, `problem`, `candidate_task`). Repeat it for up to three types; the first is the main one.
+- `--area <area>`: Life area from `pie areas list` (e.g. `saude`, `trabalho`); repeat it for up to three.
 - `--tag <tag>`: Adds tags to the entry (can be specified multiple times; merged and deduplicated case-insensitively).
 
 ---

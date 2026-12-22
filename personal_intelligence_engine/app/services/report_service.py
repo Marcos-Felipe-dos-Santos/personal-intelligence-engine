@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from personal_intelligence_engine.app.domain.schemas import Report, StructuredEntry
+from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
 
@@ -138,8 +140,8 @@ class ReportService:
         # Group by type
         by_type: dict[str, list[StructuredEntry]] = {}
         for entry in entries:
-            t = entry.entry_type.value if hasattr(entry.entry_type, "value") else str(entry.entry_type)
-            by_type.setdefault(t, []).append(entry)
+            for t in entry_types(entry.entry_type, entry.structured_json):
+                by_type.setdefault(t, []).append(entry)
 
         # Summary table
         lines.append("## Summary by Type")
@@ -149,12 +151,13 @@ class ReportService:
         for entry_type, type_entries in sorted(by_type.items()):
             lines.append(f"| {entry_type} | {len(type_entries)} |")
         lines.append("")
+        lines.extend(self._area_table(entries))
 
         # Entries detail
         lines.append("## Entries")
         lines.append("")
         for entry in entries:
-            entry_type_val = entry.entry_type.value if hasattr(entry.entry_type, "value") else str(entry.entry_type)
+            entry_type_val = ", ".join(entry_types(entry.entry_type, entry.structured_json))
             validation_val = entry.validation_status.value if hasattr(entry.validation_status, "value") else str(entry.validation_status)
             lines.append(f"### [{entry_type_val}] {entry.summary}")
             lines.append("")
@@ -177,14 +180,22 @@ class ReportService:
         return "\n".join(lines)
 
     @staticmethod
+    def _area_table(entries: list[StructuredEntry]) -> list[str]:
+        """Entries per life area; nothing when no entry has one."""
+        counts = Counter(area for entry in entries for area in entry_areas(entry.structured_json))
+        if not counts:
+            return []
+        rows = [f"| {area} | {count} |" for area, count in sorted(counts.items())]
+        return ["## Summary by Area", "", "| Area | Count |", "|------|-------|", *rows, ""]
+
+    @staticmethod
     def _build_summary(entries: list[StructuredEntry]) -> str:
         """Build a text summary for the report record."""
         if not entries:
             return "No entries for this date."
         types = set()
         for e in entries:
-            t = e.entry_type.value if hasattr(e.entry_type, "value") else str(e.entry_type)
-            types.add(t)
+            types.update(entry_types(e.entry_type, e.structured_json))
         return f"{len(entries)} entries across types: {', '.join(sorted(types))}."
 
     def generate_weekly_report(self, date_str: str) -> Report:
@@ -252,8 +263,8 @@ class ReportService:
         valid_count = 0
         needs_review_count = 0
         for entry in entries:
-            t = entry.entry_type.value if hasattr(entry.entry_type, "value") else str(entry.entry_type)
-            by_type.setdefault(t, []).append(entry)
+            for t in entry_types(entry.entry_type, entry.structured_json):
+                by_type.setdefault(t, []).append(entry)
 
             val_status = entry.validation_status.value if hasattr(entry.validation_status, "value") else str(entry.validation_status)
             if val_status == "needs_review":
@@ -269,6 +280,7 @@ class ReportService:
         for entry_type, type_entries in sorted(by_type.items()):
             lines.append(f"| {entry_type} | {len(type_entries)} |")
         lines.append("")
+        lines.extend(self._area_table(entries))
 
         # Validation status counts
         lines.append("## Validation Status")
@@ -382,8 +394,8 @@ class ReportService:
         by_type: dict[str, list[StructuredEntry]] = {}
         needs_review_entries = []
         for entry in entries:
-            t = entry.entry_type.value if hasattr(entry.entry_type, "value") else str(entry.entry_type)
-            by_type.setdefault(t, []).append(entry)
+            for t in entry_types(entry.entry_type, entry.structured_json):
+                by_type.setdefault(t, []).append(entry)
 
             val_status = entry.validation_status.value if hasattr(entry.validation_status, "value") else str(entry.validation_status)
             if val_status == "needs_review":
@@ -397,6 +409,7 @@ class ReportService:
         for entry_type, type_entries in sorted(by_type.items()):
             lines.append(f"| {entry_type} | {len(type_entries)} |")
         lines.append("")
+        lines.extend(self._area_table(entries))
 
         # Validation status section
         lines.append("## Validation Status")
@@ -440,7 +453,7 @@ class ReportService:
             lines.append("")
         else:
             for entry in needs_review_entries:
-                entry_type_val = entry.entry_type.value if hasattr(entry.entry_type, "value") else str(entry.entry_type)
+                entry_type_val = ", ".join(entry_types(entry.entry_type, entry.structured_json))
                 lines.append(f"### [{entry_type_val}] {entry.summary}")
                 lines.append("")
                 lines.append(f"- **Structured Entry ID:** `{entry.id}`")

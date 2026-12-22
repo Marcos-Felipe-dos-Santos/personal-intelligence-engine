@@ -31,6 +31,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
 ## O que já existe
 
 - **Diário curado:** `pie add` → extração (heurística por padrão, Ollama local opcional) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
+- **Tipos e áreas da vida:** cada entrada tem até três tipos e três áreas, de uma lista que o usuário edita com `pie areas`; filtros e relatórios enxergam todos.
 - **Revisão humana:** aprovar, rejeitar e editar com histórico de revisões; o reprocess não sobrescreve edições, aprovações nem os overrides do `pie add`.
 - **Relatórios:** diário, semanal, por projeto, de decisões e de tarefas.
 - **Busca do diário:** FTS5 que ignora acentos e caixa, exige todas as palavras, trata a última como prefixo e cai na busca por trecho quando não acha nada.
@@ -124,6 +125,7 @@ pie-mcp                                  # MCP do segundo cérebro (extra mcp); 
 | Comando | Para quê |
 |---|---|
 | `pie add`, `pie review`, `pie entries` | Capturar, revisar, editar, listar, apagar, restaurar e reprocessar entradas |
+| `pie areas` | Lista, cria, renomeia e arquiva áreas da vida |
 | `pie search` | Buscar no diário |
 | `pie report` | Relatórios diário, semanal, de projeto, de decisões e de tarefas |
 | `pie index` | Ingerir pastas, ver estatísticas, buscar documentos e reparar o índice |

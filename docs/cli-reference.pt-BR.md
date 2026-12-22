@@ -49,10 +49,25 @@ pie review show <structured_entry_id>
 pie review approve <structured_entry_id>
 pie review reject <structured_entry_id>
 pie review edit <structured_entry_id> --summary "Resumo corrigido" --project PIE
+pie review edit <structured_entry_id> --type decision --type candidate_task --area casa --tag rede
 pie review history <structured_entry_id>
 ```
 
-A revisão mantém o texto bruto original. Edições registram a versão anterior e a nova, e aprovação, rejeição e edição atualizam a nota Markdown. Para limpar o projeto, use `--project " "`, que também funciona em terminais que descartam argumentos vazios.
+A revisão mantém o texto bruto original. Edições registram a versão anterior e a nova, e aprovação, rejeição e edição atualizam a nota Markdown. Para limpar o projeto, use `--project " "`, que também funciona em terminais que descartam argumentos vazios. Tipos, áreas e tags novos substituem os atuais; `--clear-areas` e `--clear-tags` removem todos.
+
+### Tipos e áreas da vida
+
+```bash
+pie add "Decidi trocar o roteador, falta comprar" --type decision --type candidate_task --area casa
+pie areas list
+pie areas add "Viagens" --description "roteiros, passagens, hospedagem"
+pie areas rename saude "Bem-estar"
+pie areas archive lazer
+pie entries list --area casa
+pie search "roteador" --type candidate_task --area casa
+```
+
+Uma entrada pode ter até três tipos e três áreas da vida. O primeiro tipo é o principal; filtros, relatórios e ferramentas MCP também encontram os outros, então uma decisão que também é tarefa aparece nos dois relatórios. As áreas vêm de uma lista fixa que só você altera: uma área desconhecida é erro na CLI, e uma sugerida por um extrator é descartada e registrada na entrada (`extra.unknown_areas`). Renomear mantém o id da área, e arquivar não muda as entradas existentes.
 
 ### Gerar relatório diário
 

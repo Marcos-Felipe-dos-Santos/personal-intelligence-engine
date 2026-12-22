@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.storage.filesystem import restrict_to_owner
 
@@ -99,6 +100,7 @@ class BackupExportService:
             "generated_files",
             "reports",
             "structured_entry_revisions",
+            "areas",
         ]
 
         _ALLOWED_EXPORT_TABLES = frozenset(tables)
@@ -150,6 +152,7 @@ class BackupExportService:
                 se.project,
                 se.confidence,
                 se.validation_status,
+                se.structured_json,
                 se.summary,
                 re.content AS raw_content
             FROM structured_entries se
@@ -190,6 +193,12 @@ class BackupExportService:
             for entry in grouped[entry_type]:
                 lines.append(f"- **Structured Entry ID:** {entry['structured_entry_id']}")
                 lines.append(f"  - **Raw Entry ID:** {entry['raw_entry_id']}")
+                types = entry_types(entry["entry_type"], entry["structured_json"])
+                areas = entry_areas(entry["structured_json"])
+                if len(types) > 1:
+                    lines.append(f"  - **Types:** {', '.join(types)}")
+                if areas:
+                    lines.append(f"  - **Areas:** {', '.join(areas)}")
                 lines.append(f"  - **Project:** {entry['project'] or '-'}")
                 lines.append(f"  - **Confidence:** {entry['confidence']:.0%}")
                 lines.append(f"  - **Validation Status:** {entry['validation_status']}")

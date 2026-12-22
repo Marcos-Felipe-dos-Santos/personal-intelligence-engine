@@ -13,6 +13,7 @@ from personal_intelligence_engine.app.domain.schemas import (
     ExtractionResult,
     StructuredEntryRevision,
 )
+from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_tags, entry_types
 from personal_intelligence_engine.app.domain.types import (
     LOW_CONFIDENCE_THRESHOLD,
     AuditAction,
@@ -69,11 +70,9 @@ class ReprocessService:
         raw_content = structured["raw_content"]
 
         # Determine old tags
-        try:
-            old_payload = json.loads(structured.get("structured_json") or "{}")
-        except (json.JSONDecodeError, TypeError):
-            old_payload = {}
-        old_tags = old_payload.get("tags") or []
+        old_tags = entry_tags(structured.get("structured_json"))
+        old_types = entry_types(structured["entry_type"], structured.get("structured_json"))
+        old_areas = entry_areas(structured.get("structured_json"))
 
         # Re-run extraction, then keep what humans decided (overrides, edits, review)
         extraction, preserved = self._preserve_curation(
@@ -98,6 +97,8 @@ class ReprocessService:
             "summary": {"before": structured["summary"], "after": extraction.summary},
             "confidence": {"before": structured["confidence"], "after": extraction.confidence},
             "validation_status": {"before": structured["validation_status"], "after": validation_status},
+            "types": {"before": old_types, "after": [t.value for t in extraction.types]},
+            "areas": {"before": old_areas, "after": extraction.areas},
             "tags": {"before": old_tags, "after": new_tags},
         }
 
@@ -260,16 +261,25 @@ class ReprocessService:
             extraction = curation.apply_overrides(extraction, **overrides)
             reason = curation.ADD_OVERRIDE
 
-        for field in ("project", "entry_type", "tags"):
+        for field in ("project", "entry_type", "areas", "tags"):
             if getattr(extraction, field) != getattr(extracted, field):
                 preserved[field] = reason
 
         human_fields = self._human_edited_fields(structured["structured_entry_id"])
+        types = [EntryType(t) for t in entry_types(structured["entry_type"], structured.get("structured_json"))]
+        current = {
+            "project": structured["project"],
+            "summary": structured["summary"],
+            "areas": entry_areas(structured.get("structured_json")),
+            "tags": list(old_tags),
+        }
         updates = {}
-        for field in human_fields:
-            current = structured[field]
-            value = EntryType(current) if field == "entry_type" else current
-            if getattr(extraction, field) != value:
+        if {"entry_type", "types"} & set(human_fields) and extraction.types != types:
+            # Editing any type means the user chose the whole list.
+            updates["entry_type"], updates["secondary_types"] = types[0], types[1:]
+            preserved["entry_type"] = curation.HUMAN_EDIT
+        for field, value in current.items():
+            if field in human_fields and getattr(extraction, field) != value:
                 updates[field] = value
                 preserved[field] = curation.HUMAN_EDIT
         if updates:

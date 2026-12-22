@@ -11,7 +11,7 @@ Python 3.13+ + Click + SQLite + Pydantic. Sem nuvem obrigatória. Dependências 
 - Lint: `ruff check .`
 - Format: `ruff format .`
 - CLI: `pie doctor`, `pie add`, `pie entries list`, `pie search`, `pie review`,
-  `pie review edit`, `pie report`, `pie report decisions`, `pie report tasks`,
+  `pie review edit`, `pie areas`, `pie report`, `pie report decisions`, `pie report tasks`,
   `pie backup create`, `pie backup prune`, `pie export`, `pie entries reprocess`,
   `pie entries rebuild-search-index`, `pie index ingest/search/stats/rebuild-search-index`,
   `pie audit list/prune`, `pie evaluate extraction/retrieval`, `pie mcp serve` (`pie-mcp`)

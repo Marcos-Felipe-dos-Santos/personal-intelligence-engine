@@ -31,6 +31,7 @@ The CI badge shows the current state; this table is a dated snapshot. Follow the
 ## What already exists
 
 - **Curated journal:** `pie add` → extraction (heuristic by default, optional local Ollama) → Pydantic validation → SQLite → Markdown note. The original text (`raw_entries.content`) is immutable.
+- **Types and life areas:** each entry has up to three types and three areas, from a list the user edits with `pie areas`; filters and reports see all of them.
 - **Human review:** approve, reject and edit with revision history; reprocessing never overwrites edits, review decisions or `pie add` overrides.
 - **Reports:** daily, weekly, per project, decisions and tasks.
 - **Journal search:** FTS5 that ignores accents and case, requires every word, treats the last one as a prefix and falls back to substring search when nothing matches.
@@ -124,6 +125,7 @@ pie-mcp                                  # second-brain MCP server (mcp extra); 
 | Command | Purpose |
 |---|---|
 | `pie add`, `pie review`, `pie entries` | Capture, review, edit, list, delete, restore and reprocess entries |
+| `pie areas` | List, add, rename and archive life areas |
 | `pie search` | Search the journal |
 | `pie report` | Daily, weekly, project, decisions and tasks reports |
 | `pie index` | Ingest folders, show stats, search documents and repair the index |
