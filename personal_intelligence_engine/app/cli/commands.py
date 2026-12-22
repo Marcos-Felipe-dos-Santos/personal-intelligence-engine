@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 import tempfile
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from personal_intelligence_engine.app.evaluation.report import (
 )
 from personal_intelligence_engine.app.evaluation.runner import evaluate_extractor
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
+from personal_intelligence_engine.app.repositories.captures_repository import CapturesRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.services.areas_service import AreasService
@@ -34,6 +36,9 @@ from personal_intelligence_engine.storage.filesystem import apply_private_umask
 from personal_intelligence_engine.storage.fts import MATCH_ALL, MATCH_ANY, locate_match, snippet_window
 
 EXTRACTION_QUALITY_FIXTURES = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "extraction_quality_cases.json"
+# Telegram drops messages after 24 hours, so half of that is already an error.
+CHANNEL_WARNING = timedelta(minutes=15)
+CHANNEL_ERROR = timedelta(hours=12)
 EVALUATION_CASES = {
     "quality": EXTRACTION_QUALITY_FIXTURES,
     "messages": EXTRACTION_QUALITY_FIXTURES.with_name("message_cases.json"),
@@ -221,6 +226,37 @@ def add(
             app.close()
 
 
+def _render_captures(captures: dict, channels: list[dict]) -> bool:
+    """Show the capture queue and the channels; False when a channel went silent for too long."""
+    if not channels and not any(captures[key] for key in ("waiting", "failed", "done")):
+        return True
+    click.echo("")
+    click.echo("Captures:")
+    click.echo(f"   Waiting to be categorized: {captures['waiting']}")
+    if captures["oldest_waiting"]:
+        click.echo(f"   Oldest waiting since: {captures['oldest_waiting']}")
+    if captures["last_error"]:
+        click.echo(f"   Last categorization error: {captures['last_error']}")
+    if captures["failed"]:
+        click.echo(f"[WARNING] {captures['failed']} could not be categorized; see 'pie entries failed'.")
+
+    healthy = True
+    now = datetime.now(UTC)
+    for channel in channels:
+        last = channel["last_ok_at"]
+        silent = now - datetime.fromisoformat(last) if last else None
+        if silent is not None and silent < CHANNEL_WARNING:
+            click.echo(f"[OK] {channel['channel']}: last contact {last}")
+            continue
+        too_long = silent is None or silent >= CHANNEL_ERROR
+        healthy = healthy and not too_long
+        click.echo(f"{'[ERROR]' if too_long else '[WARNING]'} {channel['channel']}: last contact {last or 'never'}")
+        if channel["last_error"]:
+            click.echo(f"   Last error: {channel['last_error']}")
+        click.echo("   Is the bot running? Messages waiting more than 24 hours are lost.")
+    return healthy
+
+
 @cli.command()
 @click.option("--deep", is_flag=True, help="Run deep health check with a test extraction.")
 def doctor(deep: bool) -> None:
@@ -234,6 +270,8 @@ def doctor(deep: bool) -> None:
         journal_fts_problem: str | None = None
         journal_fts_checked = False
         journal_fts_busy: str | None = None
+        captures: dict | None = None
+        channels: list[dict] = []
         if not config.database_path.exists():
             if config.migrations_dir.exists():
                 pending = [f.stem for f in sorted(config.migrations_dir.glob("*.sql"))]
@@ -242,6 +280,9 @@ def doctor(deep: bool) -> None:
             try:
                 pending = db.pending_migrations()
                 applied = db.applied_migrations()
+                if applied and not pending:
+                    captures_repo = CapturesRepository(db)
+                    captures, channels = captures_repo.status(), captures_repo.channels()
                 if applied:
                     try:
                         journal_fts_problem = EntriesRepository(db).search_index_problem()
@@ -332,6 +373,8 @@ def doctor(deep: bool) -> None:
             click.echo("   Repair it with: pie entries rebuild-search-index")
     elif journal_fts_busy:
         click.echo(f"[WARNING] Journal search index not checked: {journal_fts_busy} (try again later)")
+    if captures is not None and not _render_captures(captures, channels):
+        healthy = False
 
     click.echo("")
     click.echo("Document Index:")

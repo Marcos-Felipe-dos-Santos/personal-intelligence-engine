@@ -48,6 +48,7 @@ def index_group() -> None:
 def index_ingest(folder: Path, source_name: str, stability_seconds: float, max_bytes: int) -> None:
     """Index Markdown, text and PDF files from FOLDER, incrementally."""
     config = Config()
+    _refuse_diary_folders(config, folder)
     db = open_index_database(config.index_database_path)
     try:
         db.run_migrations()
@@ -64,6 +65,18 @@ def index_ingest(folder: Path, source_name: str, stability_seconds: float, max_b
         click.echo(f"   {label + ':':<10} {getattr(stats, label)}")
     if stats.deferred:
         click.echo("   Deferred files were modified moments ago and will be indexed on the next run.")
+
+
+def _refuse_diary_folders(config: Config, folder: Path) -> None:
+    """Keep the diary out of the document index, which Claude can always read (ADR-0008)."""
+    target = folder.resolve()
+    for diary in (config.notes_dir, config.reports_dir, config.export_dir, config.backup_dir):
+        private = diary.resolve()
+        if target.is_relative_to(private) or private.is_relative_to(target):
+            raise click.ClickException(
+                f"{target} contains or belongs to the diary ({private}). "
+                "The document index is always open to Claude, so the diary cannot go in it."
+            )
 
 
 @index_group.command(name="stats")
