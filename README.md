@@ -1,172 +1,311 @@
-# PIE — Personal Intelligence Engine
+<p align="center"><img src="docs/assets/banner.svg" alt="PIE: a chat message becomes an organized diary card" width="100%"></p>
 
-**Local-first, auditable personal memory: a curated journal with human review and an index of your notes and documents, both queryable by Claude over MCP, with no required cloud.**
+<p align="center">
+  <a href="https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml"><img src="https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Python-3.13%20%7C%203.14-3776AB?logo=python&logoColor=white" alt="Python 3.13 and 3.14">
+  <img src="https://img.shields.io/badge/SQLite-FTS5-003B57?logo=sqlite&logoColor=white" alt="SQLite with FTS5">
+  <img src="https://img.shields.io/badge/MCP-stdio-5A45FF" alt="MCP over stdio">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT license"></a>
+</p>
 
-[![CI](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/actions/workflows/ci.yml)
-![Python 3.13 | 3.14](https://img.shields.io/badge/Python-3.13%20%7C%203.14-blue)
-![License MIT](https://img.shields.io/badge/license-MIT-blue)
+<p align="center">
+  <a href="README.pt-BR.md">Português</a> · <b>English</b><br>
+  <a href="#what-it-does">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#installation">Installation</a> · <a href="#usage">Usage</a> · <a href="#privacy">Privacy</a> · <a href="#engineering">Engineering</a>
+</p>
 
-PIE is a Python 3.13 + Click + SQLite + Pydantic CLI with two separate parts. The **journal** captures short text, extracts type, project and tags, goes through human review and projects Markdown notes. The **document index** reads synced folders (Markdown, TXT and PDF), splits them into chunks and searches them with FTS5, returning where every passage came from. A stdio MCP server lets Claude query both, started over SSH, with no open port.
+**PIE** keeps what you think and what you read, in two separate spaces:
 
-> Alpha software for personal use. It stores personal data in local files with no encryption of its own: never commit `pie.db`, `index.db`, `notes/`, `reports/`, `backups/`, `exports/`, `secrets/` or `.env`. Repository examples are synthetic. Português: [README.pt-BR.md](README.pt-BR.md).
+- **Diary.** You send a Telegram message or type in the terminal. An AI suggests a type, a life area and a project, and you correct it with a tap.
+- **Second brain.** Your notes and documents become an index that Claude can look things up in, citing the file and the passage behind each answer.
 
-## What is happening on GitHub
+Everything lives in SQLite, on your computer or server. The text you wrote is never changed, and every change leaves a trail.
 
-**Snapshot of `main` on 2026-12-20, up to commit [`02be44c`](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/commit/02be44c).** Only merged work counts as delivered; local work is not listed here.
+> [!NOTE]
+> Personal project, in alpha. It works end to end in tests, but has not been through its pilot on a real server yet. See [the current status](#current-status).
 
-| Area | Published state | Evidence |
+## What it does
+
+<table>
+<tr>
+<td width="46%"><img src="docs/assets/telegram-bot.svg" alt="Illustrative chat, in Portuguese: the bot files a message as a decision and a task, offers buttons to correct it, and treats another one as private" width="100%"></td>
+<td valign="top">
+
+### A diary through Telegram
+
+- Saves the message **before** calling the AI. If the AI is down, the message waits in a queue.
+- Files it under up to three types and three life areas.
+- Has buttons to correct the type, area and project, or to delete and undo.
+- Asks only when it is in doubt.
+- Answers a single person and opens no port.
+- A leading `privado:` keeps the text away from the cloud AI.
+- `/hoje` (today), `/buscar` (search) and `/pendentes` (pending) look up the diary from the chat.
+
+<sub>Illustration, with the bot's real wording. The bot speaks Brazilian Portuguese.</sub>
+
+</td>
+</tr>
+</table>
+
+| | Feature | What you get |
 |---|---|---|
-| Core fixes | Merged: anchored paths, `.env` scoped to `PIE_HOME`, 0600 files, `BEGIN IMMEDIATE`, reprocess that keeps human edits, Ollama loaded only when selected | PRs [#13](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/13)–[#18](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/18) |
-| Build baseline | Merged: Python 3.13 floor, `uv.lock`, CI on Ubuntu and Windows with 3.13 and 3.14 | [#19](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/19), [#20](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/20) |
-| Journal search | Merged: accent- and case-insensitive FTS5, ranking and SQL indexes; config-free `storage/` layer | [#22](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/22), [#23](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/23) |
-| Local RAG plan | Merged: plan, PR sequence and 6 ADRs | [#21](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/21), [#24](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/24) · [Plan](docs/plans/rag-homelab.md) |
-| Document index | Merged: schema, chunker, incremental ingest, search with evidence spans, evaluation, health in `doctor`, and PDF | [#25](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/25)–[#29](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/29), [#34](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/34) |
-| MCP | Merged: access log without query text and a stdio server with 6 tools | [#30](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/30), [#31](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/31) |
-| 24/7 operation | Merged: backup retention, wrappers, systemd timers and install guide. **The guide has not run on a real server yet** | [#32](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/32), [#33](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pull/33) · [Guide](docs/deploy-homelab.md) |
+| ✍️ | **Capture** | From Telegram or `pie add`, with optional project, types, areas and tags |
+| 🧠 | **Categorization** | Keywords (the default, no AI), Claude Haiku or a local model, alone or in a chain |
+| ✅ | **Human review** | Approve, reject and edit, with history. Reprocessing never undoes your correction |
+| 🔎 | **Search** | Ignores accents and case and accepts whole questions, in the diary and in documents |
+| 📚 | **Document index** | Markdown, TXT and PDF. Notices changed, moved, deleted and duplicate files |
+| 🤖 | **Claude over MCP** | One connection for the second brain and another, optional, for the diary |
+| 📊 | **Reports** | Daily, weekly, by project, decisions and tasks |
+| 🗂️ | **Markdown notes** | Each entry becomes a file you can read in any editor |
+| 🛡️ | **Audit** | A record of every change and of every lookup by Claude, without the query text |
+| 💾 | **Operation** | Backups with retention, export, trash, diagnostics and services to run 24/7 |
 
-**Next recorded step:** the pilot on the homelab server (Debian 13, no GPU), following the [install guide](docs/deploy-homelab.md): install, index the real folders, measure RAM, time and disk, connect Claude over SSH and evaluate search with questions about your own notes.
+## How it works
 
-The CI badge shows the current state; this table is a dated snapshot. Follow the [commits on main](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/commits/main/) and the [pull requests](https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine/pulls?q=is%3Apr).
+```mermaid
+flowchart LR
+    you(["You"]) -->|Telegram| bot["pie-bot"]
+    you -->|terminal| cli["pie add"]
+    bot --> queue["Durable queue"]
+    queue --> ai{"Categorization<br/>Haiku · local · keywords"}
+    cli --> ai
+    ai --> diary[("pie.db<br/>diary")]
+    diary --> notes["Notes .md<br/>and reports"]
 
-## What already exists
+    docs["Notes, PDFs and<br/>project docs"] -->|pie index ingest| index[("index.db<br/>documents")]
 
-- **Curated journal:** `pie add` → extraction (keywords by default; optional Claude Haiku or a local model, in a chain) → Pydantic validation → SQLite → Markdown note. The original text (`raw_entries.content`) is immutable.
-- **Telegram bot:** messages become diary entries, saved before anything else and categorized by a durable queue; buttons correct type, area and project, or delete with undo. It answers a single person and opens no port.
-- **Types and life areas:** each entry has up to three types and three areas, from a list the user edits with `pie areas`; filters and reports see all of them.
-- **Human review:** approve, reject and edit with revision history; reprocessing never overwrites edits, review decisions or `pie add` overrides.
-- **Reports:** daily, weekly, per project, decisions and tasks.
-- **Journal search:** FTS5 that ignores accents and case, requires every word, treats the last one as a prefix and falls back to substring search when nothing matches.
-- **Document index:** a separate, rebuildable `index.db`; incremental ingest by hash that detects moved, deleted and duplicate files, honours `.pieignore` and skips Syncthing temporaries; PDFs with one section per page.
-- **Evidence spans:** each hit carries source, file, section and the offsets of the passage and of the matched word, with size limits that fit Claude's context.
-- **MCP server:** `search_memory`, `get_entry`, `list_entries`, `report`, `search_docs` and `get_chunk`, reading through read-only connections; if an access cannot be logged, the result is withheld.
-- **Audit:** every relevant action is audit-logged; every MCP call goes to `mcp_access_log` with an HMAC and the length of the query, never its text, kept for 180 days.
-- **Operations:** `pie doctor`, backups with retention, JSON and Markdown export, recovery of failed captures, systemd timers and SSH wrappers.
-
-## Architecture
-
-```text
- Syncthing ──► folders (notes, documents)
-                    │
-   systemd timer ──► pie index ingest ──rw──► index.db   (derived, rebuildable)
-                      parse → normalize → chunk → FTS5      documents · chunks · chunks_fts
-
-   you ──► pie add / review / report ──rw──► pie.db      (source of truth)
-                                              journal · audit · mcp_access_log
-
-   Claude (Desktop / Code)
-      │ ssh -T   (one dedicated key per scope, forced command=, no open port)
-      ├──► pie-mcp --scope brain ──ro──► index.db   (always on)
-      └──► pie-mcp --scope diary ──ro──► pie.db     (only when wanted)
-           both write the access log to pie.db; diary also writes reports
+    index -->|MCP brain, always on| claude(["Claude"])
+    diary -.->|MCP diary, only when you turn it on| claude
 ```
 
-The journal and the index do not import each other: `storage/` is the shared base (SQLite, migrations, read-only connection, 0600 permissions), and only the CLI and the MCP server know both sides. An AI may categorize diary entries, if the user turns it on ([ADR-0007](docs/adr/0007-ai-categorization-swappable-backends.md)); answers come from Claude, over MCP. Decisions are recorded in the [ADRs](docs/adr/).
+Four decisions hold the design together:
 
-| Layer | Technology |
-|---|---|
-| Language and environment | Python 3.13 (floor) and 3.14, `uv` with `uv.lock` |
-| CLI | Click |
-| Contracts | Pydantic |
-| Storage and search | SQLite (WAL, `BEGIN IMMEDIATE`), FTS5 with `unicode61 remove_diacritics 2` |
-| Optional extras | `mcp` (MCP SDK 2.4) and `pdf` (pypdf 7.4) |
-| Target server | Debian 13, systemd, SSH, Tailscale and Syncthing |
-| Verification | pytest, Ruff, installed-wheel smoke test, GitHub Actions CI |
+1. **The original is immutable.** The AI suggests a classification next to the text and never rewrites it.
+2. **SQLite is the source of truth.** Markdown notes are reading copies, and `index.db` can be deleted and rebuilt.
+3. **The diary and the documents never mix.** They have different databases, connections and keys. Whoever opens the second brain cannot reach the diary.
+4. **When in doubt, a person decides.** Low confidence, a missing area or an unknown project sends the entry to review.
 
-## Roadmap
+The reasoning behind each choice is in the [ADRs](docs/adr/) (in Portuguese).
 
-PIE is heading towards two separate uses: a **diary** fed by Telegram messages that an AI categorizes, and a **second brain** that Claude consults. The [current plan](docs/plans/diario-e-cerebro.md) sets the PR order and continues the [RAG plan](docs/plans/rag-homelab.md) (both in Portuguese); the [ADRs](docs/adr/) record the structural decisions.
+## Installation
 
-| Stage | Goal | State |
-|---|---|---|
-| Base | Core fixes, search, document index, MCP, operations and PDF | Merged |
-| Search and access | Answer whole questions; separate the second-brain MCP from the diary MCP | Implemented |
-| Telegram diary | Several types and life areas per entry, capture queue, Haiku or a local model, bot with corrections in the chat | Implemented; local models still to be measured |
-| Pilot | Install on the server, use it for a week or two and evaluate with real questions | Next step |
-| Claude writes | Its own folder in the second brain, with notes superseded rather than deleted | After the pilot |
-| Embeddings | Local CPU embeddings (e5-small) and hybrid search with RRF | Conditional: only if evaluation shows a gain on reworded questions |
+**You need** Git, Python 3.13 or 3.14 and [`uv`](https://docs.astral.sh/uv/getting-started/installation/). The bot and Claude are optional.
 
-## Limitations and pending work
-
-- **No pilot yet.** The install guide and timers were checked for syntax and in CI, not on a Debian machine running 24/7. RAM and time targets are estimates until the pilot measures them.
-- **Search is lexical.** On the synthetic corpus, FTS5 finds 100% of literal and accent-free questions, with keywords or whole questions, and 30% to 70% of paraphrases. Embeddings only come in if evaluation on real notes justifies them.
-- **Heuristic extractor.** The default extractor classifies by keywords; its confidence does not measure real quality. Use `--project`, `--type`, `--area` and `--tag` with `pie add`, or turn on the Claude backend, which sends the text to Anthropic (F1 0.93 for types and 0.89 for areas on 32 invented messages; keywords: 0.20 and 0.00).
-- **No encryption at rest.** Files are plaintext, protected by 0600 permissions and the operating system. Backup encryption (age) is not implemented.
-- **Concurrency not tested end to end.** Ingest, MCP and `pie add` at the same time rely on `BEGIN IMMEDIATE` and a timeout, but the combined test planned in the roadmap does not exist yet.
-- **Large modules.** `cli/commands.py` and `main.py` exceed a thousand lines; they are split only when a PR needs to touch them.
-
-## How development is coordinated
-
-Every change is a small, reversible PR on its own branch. The first commit is an `xfail(strict=True)` test that proves the problem or the gap; the second is the fix, which removes the marker. Before committing: ruff, the full suite and, when packaging or entry points change, the installed-wheel smoke test. Commits are in English using Conventional Commits, PRs are merged with a merge commit to keep the baseline test, and pushes are always manual.
-
-Planning and review use separate Claude Code agents: an architect for design, a read-only senior reviewer before each delivery, and executors for implementation. Decisions that change the project's thesis stay with the maintainer. The [agent instructions](CLAUDE.md) and the [plan](docs/plans/rag-homelab.md) are the reference.
-
-## Install and run locally
-
-Requires Python 3.13 or 3.14. 3.15 is not supported yet because `onnxruntime`, needed by the planned embeddings, has no wheels for it. The recommended install uses the versions pinned in `uv.lock`:
+### 1. Download and install
 
 ```bash
 git clone https://github.com/Marcos-Felipe-dos-Santos/personal-intelligence-engine.git
 cd personal-intelligence-engine
-uv sync --frozen --extra dev            # + --extra mcp --extra pdf for the MCP server and PDFs
-export PIE_HOME="$HOME/.pie"            # PowerShell: $env:PIE_HOME = Join-Path $env:USERPROFILE '.pie'
-uv run pie doctor
+uv sync --frozen --extra mcp --extra pdf
 ```
 
-Without `uv`: `python -m venv .venv`, activate it and run `pip install -e ".[dev]"`. Always set `PIE_HOME`: without it, data lives in the current directory and another directory may open another database. First steps:
+The `mcp` extra connects PIE to Claude, and `pdf` reads PDFs. Everything else works without them.
+
+### 2. Activate the environment and choose where the data lives
+
+<table>
+<tr><th>Linux and macOS</th><th>Windows (PowerShell)</th></tr>
+<tr><td>
 
 ```bash
-pie add "Decided to use SQLite as the source of truth" --project pie
+source .venv/bin/activate
+export PIE_HOME="$HOME/.pie"
+```
+
+</td><td>
+
+```powershell
+.venv\Scripts\Activate.ps1
+$env:PIE_HOME = "$env:USERPROFILE\.pie"
+```
+
+</td></tr>
+</table>
+
+These commands last for the open terminal only. Set `PIE_HOME` for good in your shell profile: without it, the data goes to whatever folder you are in.
+
+### 3. Add your first entry
+
+```bash
+pie add "Decided to use SQLite for the diary" --project PIE --area projetos --type decision
+pie doctor
+```
+
+`pie doctor` shows the paths, the state of the databases and what is left to configure. The default life areas have Portuguese ids; see them with `pie areas list` and add your own with `pie areas add`.
+
+<details>
+<summary><b>Turn on the Telegram bot</b></summary>
+
+<br>
+
+1. In Telegram, talk to [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token. Treat it like a password.
+2. Create a `.env` file inside `PIE_HOME`:
+
+   ```text
+   PIE_TELEGRAM_BOT_TOKEN=...
+   PIE_TELEGRAM_ALLOWED_USER_ID=
+   PIE_EXTRACTOR_BACKEND=fake
+   ```
+
+3. Send the bot a message, run `pie bot whoami` and put the number in `PIE_TELEGRAM_ALLOWED_USER_ID`.
+4. Check it with `pie bot check` and start it with `pie-bot`.
+
+</details>
+
+<details>
+<summary><b>Choose the AI that categorizes</b></summary>
+
+<br>
+
+| `PIE_EXTRACTOR_BACKEND` | Who categorizes | Does the text leave the machine? |
+|---|---|---|
+| `fake` (default) | Keywords, no AI | No |
+| `claude` | Claude Haiku, through Claude Code and your subscription | Yes, to Anthropic |
+| `local` | A model on your computer, via `llama-server` or compatible | No |
+| `claude,local` | Claude; if it fails, the local model | Yes, except private entries |
+
+To use Haiku, install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to your account. `pie doctor --deep` makes a real test call. Ollama is accepted too, as `ollama`. Details are in the [command reference](docs/cli-reference.md).
+
+</details>
+
+<details>
+<summary><b>Connect Claude</b></summary>
+
+<br>
+
+In Claude Code, with PIE on the same computer (Linux or macOS):
+
+```bash
+claude mcp add pie-brain --scope user -e PIE_HOME="$PIE_HOME" -- "$PWD/.venv/bin/pie-mcp"
+```
+
+On Windows, use `.venv\Scripts\pie-mcp.exe` as the path. This is the second brain. The diary is another connection, with `--scope diary` at the end of the command, best turned on only when you need it.
+
+With PIE on a server, Claude starts it over SSH, with no extra port. The [server guide](docs/deploy-homelab.md) (in Portuguese) shows the keys and the Claude Desktop settings.
+
+</details>
+
+<details>
+<summary><b>Run it 24/7 on a server</b></summary>
+
+<br>
+
+The [homelab guide](docs/deploy-homelab.md) (in Portuguese) covers a Debian 13 from scratch: a dedicated user, systemd services for the bot, indexing and backups, restricted SSH keys, updates and measurements.
+
+</details>
+
+## Usage
+
+### Capture and review
+
+```bash
+pie add "Replace the router, still have to buy it" --type decision --type candidate_task --area casa
 pie review list
-pie search "sqlite"
-pie index ingest ~/Sync/notes --source notes
-pie index search "server backup"
-pie-mcp                                  # second-brain MCP server (mcp extra); --scope diary for the diary
+pie review edit <id> --summary "Replace the router" --area casa
+pie review approve <id>
 ```
 
-| Command | Purpose |
-|---|---|
-| `pie add`, `pie review`, `pie entries` | Capture, review, edit, list, delete, restore and reprocess entries |
-| `pie bot`, `pie-bot` | Telegram bot that captures diary entries |
-| `pie queue` | Show and run the queue of captured messages |
-| `pie areas` | List, add, rename and archive life areas |
-| `pie search` | Search the journal |
-| `pie report` | Daily, weekly, project, decisions and tasks reports |
-| `pie index` | Ingest folders, show stats, search documents and repair the index |
-| `pie evaluate` | Evaluate extraction and document search (recall@5, MRR) |
-| `pie mcp serve`, `pie-mcp` | stdio MCP server |
-| `pie audit` | List and prune the MCP access log |
-| `pie backup`, `pie export` | Backups with retention and JSON and Markdown export |
-| `pie doctor` | Paths, migrations, extractor and index health |
-
-The full reference for every command, the optional Ollama extractor and configuration is in [docs/cli-reference.md](docs/cli-reference.md). For a 24/7 server, follow the [homelab guide](docs/deploy-homelab.md).
-
-## Tests and evidence
-
-On `main` as of 2026-12-20, the local suite on Windows with Python 3.13 recorded **526 passed and 7 skipped** with the `mcp` and `pdf` extras, and **519 passed and 14 skipped** without them. Skipped tests are POSIX-only (permissions, symlinks, sh scripts) or need an extra; they run in the Ubuntu CI jobs. These numbers are a snapshot, not an automatic measurement by this README.
+### Find
 
 ```bash
-uv run --frozen python -m pytest -q
-uv run --frozen ruff check .
-uv build --wheel && uv run --frozen --with pip python tests/smoke_installed_wheel.py dist/*.whl
-uv run --frozen pie evaluate retrieval tests/fixtures/rag_eval/questions.json --corpus tests/fixtures/rag_eval/corpus
+pie search "router" --area casa
+pie entries list --type decision
+pie report weekly --date 2026-12-22
+pie report tasks
 ```
 
-[CI](.github/workflows/ci.yml) runs Ubuntu and Windows with Python 3.13 and 3.14, installing from `uv.lock` with the extras: ruff, pytest, compilation, wheel build and an installed-wheel smoke test outside the repository. The suite also fails if FTS5 drops below 0.8 recall@5 on the literal or accent-free questions of the synthetic corpus.
+### Look things up in documents
 
-Green tests do not replace the pilot: server behaviour, memory use and search quality on real notes can only be measured there.
+```bash
+pie index ingest ~/Documents/notes --source notes
+pie index search "How long do we keep backups?"
+```
 
-## Documentation map
+Each result shows the file, the section, the exact position and a passage around the match. With Claude connected, just ask: *"What do my notes say about how long we keep backups?"*
 
-- [Homelab RAG plan](docs/plans/rag-homelab.md) — direction, decisions, schema and PR sequence with status (Portuguese).
-- [Architecture decisions (ADRs)](docs/adr/) — journal separate from the index, AI categorization with swappable backends, CPU embeddings, FTS5 before hybrid, MCP over SSH and a separate `index.db` (Portuguese).
-- [Homelab install guide](docs/deploy-homelab.md) — Debian 13, systemd, SSH and pilot checklist (Portuguese).
-- [Command reference](docs/cli-reference.md) — detailed usage and configuration.
-- [Privacy](docs/privacy.md) and [troubleshooting](docs/troubleshooting.md).
-- [Current state](docs/current_state.md), [architecture](docs/architecture.md), [data model](docs/data_model.md) and [roadmap](docs/roadmap.md).
-- [Controlled test checklist (Portuguese)](docs/test_readiness.pt-BR.md) and [7-day usage playbook](docs/usage_playbook.md).
+### Every command
 
-Built by **Marcos Felipe dos Santos**, as a software engineering project and a study of local-first personal memory systems.
+| Command | What for |
+|---|---|
+| `pie add` | Add an entry |
+| `pie review` | `list`, `show`, `approve`, `reject`, `edit`, `history` |
+| `pie entries` | `list`, `show`, `delete`, `restore`, `purge`, `failed`, `retry`, `reprocess`, `rebuild-note`, `rebuild-search-index` |
+| `pie search` | Search the diary |
+| `pie areas` | `list`, `add`, `rename`, `archive` |
+| `pie report` | `daily`, `weekly`, `project`, `decisions`, `tasks` |
+| `pie index` | `ingest`, `search`, `stats`, `remove`, `rebuild-search-index` |
+| `pie bot` | `whoami`, `check`, `run` (same as `pie-bot`) |
+| `pie queue` | `status`, `run` |
+| `pie mcp` | `serve` (same as `pie-mcp`) |
+| `pie audit` | `list`, `prune` |
+| `pie backup` | `create`, `prune` |
+| `pie export` | `json`, `markdown` |
+| `pie evaluate` | `extraction`, `retrieval` |
+| `pie doctor` | Diagnostics |
 
-## License
+Each one accepts `--help`. The [full reference](docs/cli-reference.md) has examples and every option.
 
-MIT. See [LICENSE](LICENSE).
+## Privacy
+
+By default, nothing leaves your machine. Each connected feature changes that in its own way:
+
+| If you turn on | What leaves | Where to |
+|---|---|---|
+| The Telegram bot | Every message, private ones included | Telegram |
+| Categorization by Claude | Entries that are not private | Anthropic |
+| The second brain MCP | The document passages Claude looks up | Anthropic |
+| The diary MCP | The non-private entries Claude looks up | Anthropic |
+
+Files are readable by their owner only on Linux and macOS, but **PIE does not encrypt them**: use an encrypted disk. Do not send passwords through the chat. More in [privacy](docs/privacy.md).
+
+## Engineering
+
+| Measurement | Result |
+|---|---|
+| Automated tests | 676, on Ubuntu and Windows, with Python 3.13 and 3.14 |
+| Categorization by Haiku | F1 of 0.93 for types and 0.89 for areas (keywords: 0.20 and 0.00) |
+| Search with whole questions | recall@5 of 1.00 for literal and accent-free questions, and 0.70 for paraphrases |
+
+<sub>Measured on 2026-12-22 with invented Portuguese data: 32 messages for categorization, and 40 notes with 30 questions for search. Results with real data may differ.</sub>
+
+**Stack:** Python, Click, Pydantic, SQLite (WAL and FTS5), MCP SDK, pypdf, pytest, Ruff, uv, GitHub Actions and systemd. The bot uses only the standard library.
+
+**Some of the problems solved here:**
+
+- **No message lost or repeated:** the text, its id and the queue row are written in one transaction, and Telegram gets the confirmation only afterwards.
+- **A slow AI does not lock the database:** the call runs outside the transaction. If you correct the entry meanwhile, your version wins.
+- **Citations you can check:** each passage keeps its exact position in the text extracted from the document.
+- **A log that does not leak:** Claude's queries are recorded as an HMAC. If the record fails, the answer is withheld.
+
+**Process:** each change is a PR that starts with a failing test and ends with the fix. Development uses Claude Code, with a read-only reviewer agent; project decisions are the author's.
+
+```bash
+uv sync --frozen --extra dev --extra mcp --extra pdf
+uv run --frozen pytest -q
+uv run --frozen ruff check .
+```
+
+## Current status
+
+- [x] Diary with review, search, reports and audit
+- [x] Markdown, TXT and PDF index, citing the passage
+- [x] Separate MCP connections for the second brain and the diary
+- [x] Telegram bot with a queue and corrections from the chat
+- [ ] Pilot on a Debian server, with Telegram and real data
+- [ ] Measuring local models
+- [ ] Claude saving what it learns in the second brain
+- [ ] Search by meaning, if the pilot shows it is needed
+
+**Limits today:** the bot understands only text and speaks only Portuguese, search compares words and not meanings, and scanned PDFs need OCR first. The [plan](docs/plans/diario-e-cerebro.md) (in Portuguese) explains the next steps.
+
+## Documentation
+
+| To use it | To understand it |
+|---|---|
+| [Command reference](docs/cli-reference.md) | [Architecture decisions](docs/adr/) (pt-BR) |
+| [Server installation](docs/deploy-homelab.md) (pt-BR) | [Architecture](docs/architecture.md) and [data model](docs/data_model.md) |
+| [Troubleshooting](docs/troubleshooting.md) | [Diary and second brain plan](docs/plans/diario-e-cerebro.md) (pt-BR) |
+| [Privacy](docs/privacy.md) | [Local RAG plan](docs/plans/rag-homelab.md) (pt-BR) |
+
+---
+
+<p align="center">Made by <a href="https://github.com/Marcos-Felipe-dos-Santos"><b>Marcos Felipe dos Santos</b></a> · <a href="LICENSE">MIT</a> license</p>
