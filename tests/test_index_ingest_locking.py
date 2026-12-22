@@ -65,7 +65,6 @@ def test_other_connections_can_write_while_a_file_is_parsed(db, tmp_path, writes
     assert [row["rel_path"] for row in active] == ["a.md", "c.md"]
 
 
-@pytest.mark.xfail(strict=True, reason="the bytes of every new file are kept until the end of the scan")
 def test_new_files_are_not_all_kept_in_memory(db, tmp_path, monkeypatch):
     from personal_intelligence_engine.index.parsers import pdf
 

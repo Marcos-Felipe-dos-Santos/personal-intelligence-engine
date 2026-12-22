@@ -19,7 +19,8 @@ stay stable for evidence spans already handed out. Vectors whose chunk hash
 no longer exists are removed at the end. Every run is recorded in ingest_runs.
 
 Files are read, parsed and chunked outside any transaction, so a large PDF does
-not keep other writers waiting.
+not keep other writers waiting, and one at a time, so memory use depends on the
+largest file and not on how many are new.
 """
 
 from __future__ import annotations
@@ -110,7 +111,7 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
     stats.scanned, stats.skipped, stats.deferred = len(scan.files), scan.skipped, scan.deferred
     rows = {row["rel_path"]: dict(row) for row in db.fetchall("SELECT * FROM documents WHERE source_id = ?;", (source_id,))}
 
-    new_files: list[tuple[ScannedFile, bytes, str]] = []
+    new_files: list[tuple[ScannedFile, str]] = []
     for rel_path, scanned in scan.files.items():
         row = rows.get(rel_path)
         if row is not None and row["status"] in _LIVE_STATUSES:
@@ -129,15 +130,15 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
             stats.updated += 1
             stats.errors += status == "error"
         else:
-            data = scanned.path.read_bytes()
-            new_files.append((scanned, data, _sha256(data)))
+            # Only the hash is kept: the content of every new file at once may not fit in memory.
+            new_files.append((scanned, _sha256(scanned.path.read_bytes())))
 
     missing = [row for rel, row in rows.items() if row["status"] in _LIVE_STATUSES and rel not in scan.present]
     missing_by_hash: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in missing:
         missing_by_hash[row["content_hash"]].append(row)
 
-    for scanned, data, digest in new_files:
+    for scanned, digest in new_files:
         tombstone = rows.get(scanned.rel_path)
         if missing_by_hash.get(digest):
             moved = missing_by_hash[digest].pop(0)
@@ -151,6 +152,12 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
                 )
             stats.moved += 1
             continue
+        try:
+            data = scanned.path.read_bytes()
+        except FileNotFoundError:  # removed since the scan; it was never indexed
+            stats.deferred += 1
+            continue
+        digest = _sha256(data)  # the file may have changed since the scan
         prepared = _prepare(data, scanned)
         with db.transaction():
             if tombstone is not None:
