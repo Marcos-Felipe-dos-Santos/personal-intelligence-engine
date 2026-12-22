@@ -30,7 +30,7 @@ HELP = (
     "/hoje: o que entrou hoje\n"
     "/buscar palavras: procura no diário\n"
     "/pendentes: o que espera a sua confirmação\n\n"
-    "Comece com privado: para a mensagem não ir para a IA na nuvem (ela ainda passa pelo Telegram).\n"
+    "Comece com “privado” para a mensagem não ir para a IA na nuvem (ela ainda passa pelo Telegram).\n"
     "Não mande senhas por aqui."
 )
 
@@ -43,6 +43,7 @@ ASK_AGAIN = "Esse menu ficou antigo. Abra de novo pelo botão."
 ASK_QUERY = "Escreva o que procurar depois do comando. Exemplo: /buscar roteador"
 NEEDS_TYPE = "Marque pelo menos um tipo."
 TOO_MANY = "No máximo 3. Desmarque um antes."
+REFUSED = "Não consegui fazer essa mudança."
 GONE = "Essa entrada não está mais no diário."
 DELETED = "Apagado do diário. A sua mensagem continua aqui no chat; apague-a também, se quiser."
 

@@ -240,11 +240,15 @@ O log não mostra o texto das mensagens. O `pie doctor` mostra a fila e o últim
 
 ## 8. Documentação dos seus projetos no segundo cérebro
 
-O Syncthing leva só a documentação do PC para o servidor; código e `.env` nem saem de lá.
+O Syncthing leva só a documentação do PC para o servidor; código e `.env` nem saem de lá. As quatro primeiras linhas excluem as notas e os relatórios do próprio PIE, se você já o usou dentro da pasta dos projetos.
 
 1. No PC, crie um `.stignore` na raiz da pasta dos projetos. Vale o primeiro padrão que casar, e o próprio `.stignore` não é sincronizado, então faça isto **antes** de compartilhar a pasta:
 
     ```text
+    notes
+    reports
+    exports
+    backups
     .git
     .env*
     node_modules
@@ -265,7 +269,7 @@ O Syncthing leva só a documentação do PC para o servidor; código e `.env` ne
 
 4. Acrescente `projetos    /srv/sync/projetos` ao `sources.conf`.
 
-O `pie index ingest` recusa as pastas de notas, relatórios, exportações e backups do PIE: o segundo cérebro fica sempre aberto ao Claude, e o diário não pode entrar nele.
+O `pie index ingest` recusa as pastas de notas, relatórios, exportações e backups do PIE: o segundo cérebro fica sempre aberto ao Claude, e o diário não pode entrar nele. Uma cópia dessas notas em outra pasta também é reconhecida e pulada.
 
 ## 9. Atualizar
 

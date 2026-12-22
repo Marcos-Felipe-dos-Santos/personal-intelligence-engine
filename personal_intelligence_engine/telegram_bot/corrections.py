@@ -17,6 +17,7 @@ from personal_intelligence_engine.telegram_bot.api import Keyboard, TelegramAPI,
 
 logger = logging.getLogger(__name__)
 
+CHANNEL = "telegram"
 _MAX_PROJECTS = 8
 _MAX_PROJECT_CHARS = 80
 
@@ -39,7 +40,11 @@ class Corrections:
             if entry is None or (entry["deleted"] and action != keyboards.RESTORE):
                 notice = texts.GONE
             else:
-                notice = self._act(action, entry, value, message["chat"]["id"], message["message_id"])
+                try:
+                    notice = self._act(action, entry, value, message["chat"]["id"], message["message_id"])
+                except ValueError as exc:  # refused by a rule; trying again would not help
+                    logger.warning("correction refused (%s)", type(exc).__name__)
+                    notice = texts.REFUSED
         try:
             self._api.answer_callback(query["id"], notice)
         except TelegramError as exc:  # too old to answer; the action itself was done
@@ -103,12 +108,12 @@ class Corrections:
                 self._app.approve_review_entry(structured_id)
                 self._show_entry(raw_id, chat_id, message_id)
             case keyboards.DELETE:
-                self._app.delete_entry(structured_id)
+                self._app.delete_entry(structured_id, method=CHANNEL)
                 self._drafts.pop(message_id, None)
                 self._edit(chat_id, message_id, texts.DELETED, keyboards.deleted(raw_id))
             case keyboards.RESTORE:
                 if entry["deleted"]:
-                    self._app.restore_entry(structured_id)
+                    self._app.restore_entry(structured_id, method=CHANNEL)
                 self._show_entry(raw_id, chat_id, message_id)
             case keyboards.BACK:
                 self._show_entry(raw_id, chat_id, message_id)
@@ -118,7 +123,7 @@ class Corrections:
 
     def _toggle(self, kind: str, entry: dict, value: str, chat_id: int, message_id: int) -> str:
         known = (
-            [member.value for member in EntryType] if kind == "types" else [area["id"] for area in self._app.areas.list()]
+            [member.value for member in EntryType] if kind == "types" else [area["id"] for area in self._area_choices(entry["areas"])]
         )
         if value not in known:
             return texts.ASK_AGAIN
@@ -140,6 +145,10 @@ class Corrections:
         self._app.edit_review_entry(entry["structured_entry_id"], **fields)
         self._app.approve_review_entry(entry["structured_entry_id"])
 
+    def _area_choices(self, current: list[str]) -> list[dict]:
+        """Active areas, plus archived ones the entry already has, so they can be unmarked."""
+        return [a for a in self._app.areas.list(include_archived=True) if a["active"] or a["id"] in current]
+
     # --- what the message shows ---------------------------------------------------------
 
     def _show_choices(self, raw_entry_id: str, chat_id: int, message_id: int) -> None:
@@ -147,7 +156,9 @@ class Corrections:
         if kind == "types":
             self._edit(chat_id, message_id, texts.CHOOSE_TYPES, keyboards.types(raw_entry_id, chosen))
         else:
-            keyboard = keyboards.areas(raw_entry_id, self._app.areas.list(), chosen)
+            entry = self._app.entry_for_raw(raw_entry_id)
+            assert entry is not None
+            keyboard = keyboards.areas(raw_entry_id, self._area_choices(entry["areas"]), chosen)
             self._edit(chat_id, message_id, texts.CHOOSE_AREAS, keyboard)
 
     def _show_entry(self, raw_entry_id: str, chat_id: int, message_id: int) -> None:

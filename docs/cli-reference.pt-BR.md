@@ -378,7 +378,7 @@ O backend `local` fala com qualquer servidor compatível com a API da OpenAI (`/
 
 Numa cadeia, o próximo backend só roda se o anterior falhar. Terminar com `fake` classifica a falha por palavras-chave na hora; sem o `fake`, a entrada espera na [fila](#fila-de-captura) até a IA voltar.
 
-**Entradas privadas.** Comece o texto com `privado:` e ele nunca vai para um backend remoto, nem numa nova tentativa ou num reprocessamento. Se houver um backend local na cadeia, ele cuida; se não, a entrada é classificada por palavras-chave e espera revisão. Entradas privadas também ficam fora do servidor MCP do diário e dos relatórios que ele grava, e os projetos delas não são citados para o modelo.
+**Entradas privadas.** Comece o texto com `privado` (os dois-pontos são opcionais) e ele nunca vai para um backend remoto, nem numa nova tentativa ou num reprocessamento. Se houver um backend local na cadeia, ele cuida; se não, a entrada é classificada por palavras-chave e espera revisão. Entradas privadas também ficam fora do servidor MCP do diário e dos relatórios que ele grava, e os projetos delas não são citados para o modelo.
 
 Compare os backends em 32 mensagens inventadas, no estilo de chat:
 

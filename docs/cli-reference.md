@@ -385,7 +385,7 @@ The `local` backend talks to any OpenAI-compatible server (`/v1/chat/completions
 
 In a chain, the next backend runs only if the previous one fails. Ending it with `fake` means a failure is classified by keywords right away; leaving `fake` out keeps the entry in the [queue](#capture-queue) until the AI is back.
 
-**Private entries.** Start the text with `privado:` and it never goes to a remote backend, not even in a retry or a reprocess. A local backend in the chain handles it; without one, it is classified by keywords and waits for review. Private entries are also left out of the diary MCP server and of the reports it writes, and their projects are not named to the model.
+**Private entries.** Start the text with `privado` (the colon is optional) and it never goes to a remote backend, not even in a retry or a reprocess. A local backend in the chain handles it; without one, it is classified by keywords and waits for review. Private entries are also left out of the diary MCP server and of the reports it writes, and their projects are not named to the model.
 
 Compare backends on 32 invented chat-style messages:
 

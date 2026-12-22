@@ -13,6 +13,7 @@ from personal_intelligence_engine.app.domain.schemas import Report, StructuredEn
 from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
+from personal_intelligence_engine.storage.diary_marker import DIARY_MARKER
 
 
 class ReportService:
@@ -33,7 +34,7 @@ class ReportService:
     def _write(self, filepath: Path, content: str) -> None:
         if not self._entries_repo.include_private:
             content = f"{content.rstrip()}\n\n> Private entries are not included in this report.\n"
-        filepath.write_text(content, encoding="utf-8")
+        filepath.write_text(f"{content.rstrip()}\n\n{DIARY_MARKER}\n", encoding="utf-8")
 
     def _sanitize_filename(self, name: str) -> str:
         return re.sub(r'[^a-zA-Z0-9_\-]', '_', name)

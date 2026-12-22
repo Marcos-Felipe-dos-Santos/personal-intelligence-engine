@@ -26,7 +26,6 @@ def _bot(app, telegram):
     return Receiver(telegram, app, allowed_user_id=ME), Worker(telegram, app)
 
 
-@pytest.mark.xfail(strict=True, reason="diary files synced to another folder are indexed")
 def test_diary_files_are_never_indexed_wherever_they_are(app, tmp_path):
     """A synced copy of the notes would put the diary in the always-open second brain."""
     from personal_intelligence_engine.index.database import open_index_database
@@ -58,7 +57,6 @@ def test_diary_files_are_never_indexed_wherever_they_are(app, tmp_path):
         db.close()
 
 
-@pytest.mark.xfail(strict=True, reason="message ids of a new bot collide with the old one's")
 def test_a_new_bot_does_not_lose_messages(app):
     old, new = FakeTelegram(), FakeTelegram()
     old.bot_id, new.bot_id = "1", "2"
@@ -70,7 +68,6 @@ def test_a_new_bot_does_not_lose_messages(app):
     assert app.db.fetchone("SELECT COUNT(*) AS n FROM raw_entries;")["n"] == 2
 
 
-@pytest.mark.xfail(strict=True, reason="an archived area makes the save button fail")
 def test_areas_can_be_corrected_when_one_was_archived(app):
     telegram = FakeTelegram()
     receiver, worker = _bot(app, telegram)
@@ -88,7 +85,6 @@ def test_areas_can_be_corrected_when_one_was_archived(app):
     assert app.entry_for_raw(raw)["areas"] == ["lazer", "casa"]
 
 
-@pytest.mark.xfail(strict=True, reason="a refused correction stops the receiver")
 def test_a_refused_correction_is_a_notice_not_a_failure(app, monkeypatch):
     telegram = FakeTelegram()
     receiver, worker = _bot(app, telegram)
@@ -106,7 +102,6 @@ def test_a_refused_correction_is_a_notice_not_a_failure(app, monkeypatch):
     assert "Não consegui" in telegram.answers[-1]["text"]
 
 
-@pytest.mark.xfail(strict=True, reason="the answer can overtake the 'saved' message")
 def test_result_never_overtakes_the_saved_message(app):
     """The worker finishes while the receiver is still sending "saved"."""
     telegram = FakeTelegram()
@@ -141,7 +136,6 @@ def test_result_never_overtakes_the_saved_message(app):
     assert "Guardei" in telegram.last["text"]
 
 
-@pytest.mark.xfail(strict=True, reason="only 'privado:' with a colon at the very start counts")
 @pytest.mark.parametrize("text", ["privado consulta", "🔒 privado: x", "\"Privado\" - x", "PRIVADO\nx", "*privado* x"])
 def test_forgetting_the_colon_still_keeps_it_private(text):
     from personal_intelligence_engine.app.services.curation import is_private_text
@@ -156,7 +150,6 @@ def test_ordinary_texts_are_not_private():
         assert not is_private_text(text), text
 
 
-@pytest.mark.xfail(strict=True, reason="chat deletions are audited as made in the CLI")
 def test_chat_deletions_are_audited_as_such(app):
     telegram = FakeTelegram()
     receiver, worker = _bot(app, telegram)
@@ -230,9 +223,8 @@ def test_api_speaks_the_bot_protocol(monkeypatch):
     assert "parse_mode" not in sent
 
 
-@pytest.mark.xfail(strict=True, reason="the guide syncs the diary notes of the project folder")
 def test_guide_keeps_the_diary_out_of_the_project_sync():
     guide = (Path(__file__).resolve().parents[1] / "docs" / "deploy-homelab.md").read_text(encoding="utf-8")
-    block = guide[guide.index("    .git\n") : guide.index("    !*.md\n")]
+    block = guide[guide.index("crie um `.stignore`") : guide.index("    !*.md\n")]
     for folder in ("notes", "reports", "exports", "backups"):
         assert f"    {folder}\n" in block, folder

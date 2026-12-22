@@ -2,6 +2,7 @@
 
 import configparser
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -158,7 +159,10 @@ def test_ingest_mcp_bot_and_cli_at_the_same_time(home, tmp_path):
         app = PIEApp(config)
         done = 0
         while done < 15 and not errors:
-            done += app.queue.process_next() is not None
+            if app.queue.process_next() is not None:
+                done += 1
+            else:
+                time.sleep(0.01)
         app.close()
 
     def add():

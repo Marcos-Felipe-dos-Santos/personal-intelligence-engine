@@ -17,7 +17,9 @@ from personal_intelligence_engine.app.domain.types import EntryType
 
 OVERRIDES_KEY = "overrides"
 PRIVATE_KEY = "private"
-_PRIVATE_PREFIX = re.compile(r"\s*privad[oa]\s*:", re.IGNORECASE)
+# "privado" as the first word is enough: forgetting the colon must not send the
+# text to a remote AI. "privada" (also a toilet) needs the punctuation.
+_PRIVATE_PREFIX = re.compile(r"\W*(?:privado\b|privada\W*[:,-])", re.IGNORECASE)
 HUMAN_EDITABLE_FIELDS = ("entry_type", "types", "areas", "project", "summary", "tags")
 
 # Reasons reported when reprocessing keeps a value instead of the extractor output.

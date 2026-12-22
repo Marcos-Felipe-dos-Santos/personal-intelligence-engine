@@ -10,12 +10,11 @@ from datetime import UTC, datetime
 from personal_intelligence_engine.app.main import PIEApp
 from personal_intelligence_engine.telegram_bot import texts
 from personal_intelligence_engine.telegram_bot.api import Keyboard, TelegramAPI, TelegramError
-from personal_intelligence_engine.telegram_bot.corrections import Corrections
+from personal_intelligence_engine.telegram_bot.corrections import CHANNEL, Corrections
 from personal_intelligence_engine.telegram_bot.lookups import Lookups
 
 logger = logging.getLogger(__name__)
 
-CHANNEL = "telegram"
 POLL_SECONDS = 25
 
 
@@ -23,12 +22,20 @@ class Receiver:
     MAX_FAILURES = 5
 
     def __init__(
-        self, api: TelegramAPI, app: PIEApp, *, allowed_user_id: int, wake_worker: threading.Event | None = None
+        self,
+        api: TelegramAPI,
+        app: PIEApp,
+        *,
+        allowed_user_id: int,
+        wake_worker: threading.Event | None = None,
+        answering: threading.RLock | None = None,
     ) -> None:
         self._api = api
         self._app = app
         self._allowed = allowed_user_id
         self._wake_worker = wake_worker or threading.Event()
+        # Shared with the worker, so a quick result waits for the "saved" message it will replace.
+        self._answering = answering or threading.RLock()
         self._corrections = Corrections(api, app)
         self._lookups = Lookups(app)
         # Asking for updates from `offset` confirms the ones before it. A new
@@ -106,13 +113,16 @@ class Receiver:
 
     def _capture(self, chat_id: int, message_id: int, text: str) -> None:
         reply = {"chat_id": chat_id, "message_id": message_id}
-        captured = self._app.captures.capture(
-            text, channel=CHANNEL, external_id=f"{chat_id}:{message_id}", reply=reply
-        )
-        if captured.created:
-            answer_id = self._say(chat_id, texts.SAVED, reply_to=message_id)
-            if answer_id is not None:
-                self._app.captures_repo.set_reply(captured.raw_entry_id, "answer_id", answer_id)
+        # Each bot numbers its messages from the start, so the bot is part of the id.
+        external_id = f"{self._api.bot_id}:{chat_id}:{message_id}"
+        with self._answering:
+            captured = self._app.captures.capture(
+                text, channel=CHANNEL, external_id=external_id, reply=reply
+            )
+            if captured.created:
+                answer_id = self._say(chat_id, texts.SAVED, reply_to=message_id)
+                if answer_id is not None:
+                    self._app.captures_repo.set_reply(captured.raw_entry_id, "answer_id", answer_id)
         self._wake_worker.set()
 
     def _say(

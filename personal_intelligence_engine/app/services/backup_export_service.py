@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.repositories.database import Database
+from personal_intelligence_engine.storage.diary_marker import DIARY_MARKER
 from personal_intelligence_engine.storage.filesystem import restrict_to_owner
 
 _BACKUP_NAME = re.compile(r"pie-backup-\d{4}-\d{2}-\d{2}T\d{6}\.sqlite3")
@@ -212,7 +213,7 @@ class BackupExportService:
         if lines and lines[-1] == "" and len(lines) > 1 and lines[-2] == "---":
             lines = lines[:-2]
 
-        markdown_content = "\n".join(lines).strip() + "\n"
+        markdown_content = "\n".join(lines).strip() + f"\n\n{DIARY_MARKER}\n"
 
         with open(export_file, "w", encoding="utf-8") as f:
             f.write(markdown_content)
