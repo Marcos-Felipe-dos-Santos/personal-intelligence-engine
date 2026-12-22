@@ -62,19 +62,22 @@ Tudo fica em SQLite, no seu computador ou servidor. O texto que você escreveu n
 ## Como funciona
 
 ```mermaid
-flowchart LR
-    voce(["Você"]) -->|Telegram| bot["pie-bot"]
-    voce -->|terminal| cli["pie add"]
-    bot --> fila["Fila durável"]
-    fila --> ia{"Categorização<br/>Haiku · local · palavras-chave"}
-    cli --> ia
-    ia --> diario[("pie.db<br/>diário")]
-    diario --> notas["Notas .md<br/>e relatórios"]
+flowchart TB
+    voce(["Você"])
+    docs["Notas, PDFs e docs"]
+    ia["Categorização<br/>Haiku, modelo local<br/>ou palavras-chave"]
+    diario[("Diário<br/>pie.db")]
+    indice[("Documentos<br/>index.db")]
+    notas["Notas .md e relatórios"]
+    claude(["Claude"])
 
-    docs["Notas, PDFs e<br/>docs de projetos"] -->|pie index ingest| indice[("index.db<br/>documentos")]
-
-    indice -->|MCP brain, sempre ligado| claude(["Claude"])
-    diario -.->|MCP diary, só quando você ligar| claude
+    voce -->|"Telegram, com fila"| ia
+    voce -->|"terminal"| ia
+    ia --> diario
+    diario --> notas
+    docs -->|"pie index ingest"| indice
+    indice -->|"MCP brain<br/>sempre ligado"| claude
+    diario -.->|"MCP diary<br/>só se você ligar"| claude
 ```
 
 Quatro decisões sustentam o desenho:
