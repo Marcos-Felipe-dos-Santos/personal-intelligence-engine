@@ -288,3 +288,54 @@ def test_index_remove_forgets_a_source(tmp_path, monkeypatch):
     assert "2 documents" in removed.output
     assert "a.md" not in runner.invoke(cli, ["index", "search", "filtro"]).output
     assert runner.invoke(cli, ["index", "remove", "docs"]).exit_code != 0
+
+
+@pytest.mark.xfail(strict=True, reason="the bot claims a late private message never left")
+@pytest.mark.parametrize("fails_first", [False, True])
+def test_marking_late_never_claims_the_text_stayed_home(app, bot, fails_first):
+    from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
+
+    app.extraction._extractor = Remote(error=ExtractorError("limit") if fails_first else None)
+    bot.message("consulta amanhã", message_id=50)
+    bot.run()
+    for _ in range(2):  # editing again does not make it any less late
+        bot.edited("privado: consulta amanhã", message_id=50)
+        bot.run()
+    if fails_first:
+        app.extraction._extractor = FakeExtractor()
+        app.db.execute("UPDATE captures SET next_attempt_at = '2000-01-01';")
+        app.db.commit()
+        bot.run()
+    else:
+        filed = next(message for message in bot.sent if message["keyboard"])
+        bot.tap("Área", message=filed)
+        bot.tap("Voltar", message={**filed, "keyboard": [[{"text": "Voltar", "callback_data": f"b:{_raw_id(app)}"}]]})
+        bot.run()
+
+    shown = [message["text"] for message in bot.sent]
+    assert any(text.startswith("Guardei como privado") and "pode ter lido" in text for text in shown)
+    assert not any("Não passou" in text for text in shown)
+
+
+def _raw_id(app):
+    return app.db.fetchone("SELECT id FROM raw_entries;")["id"]
+
+
+@pytest.mark.xfail(strict=True, reason="a second edit makes it look late")
+def test_private_from_the_start_says_it_stayed_home(app, bot, remote):
+    bot.message("privado: consulta", message_id=50)
+    bot.run()
+    bot.edited("privado: consulta amanhã", message_id=50)
+    bot.run()
+
+    assert any("Não passou pela IA na nuvem" in message["text"] for message in bot.sent)
+    assert not any("pode ter lido" in message["text"] for message in bot.sent)
+
+
+@pytest.mark.xfail(strict=True, reason="the bot talks about a saved text that does not exist")
+def test_editing_a_message_that_was_not_saved_says_so(app, bot):
+    bot.message("privado:", message_id=50)
+    bot.edited("privado: consulta amanhã", message_id=50)
+    bot.run()
+
+    assert "não foi guardada" in bot.last["text"]
