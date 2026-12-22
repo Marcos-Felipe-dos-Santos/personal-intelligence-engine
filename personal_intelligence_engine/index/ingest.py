@@ -17,6 +17,9 @@ One run:
 Chunks are upserted by (document_id, ordinal), so ids of unchanged ordinals
 stay stable for evidence spans already handed out. Vectors whose chunk hash
 no longer exists are removed at the end. Every run is recorded in ingest_runs.
+
+Files are read, parsed and chunked outside any transaction, so a large PDF does
+not keep other writers waiting.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -116,11 +119,13 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
                 continue
             data = scanned.path.read_bytes()
             digest = _sha256(data)
-            with db.transaction():
-                if digest == row["content_hash"] and row["norm_version"] == NORM_VERSION and not retry:
+            if digest == row["content_hash"] and row["norm_version"] == NORM_VERSION and not retry:
+                with db.transaction():
                     _touch(db, row["id"], scanned)
-                    continue
-                status = _store(db, source_id, row["id"], scanned, data, digest)
+                continue
+            prepared = _prepare(data, scanned)
+            with db.transaction():
+                status = _store(db, source_id, row["id"], scanned, digest, prepared)
             stats.updated += 1
             stats.errors += status == "error"
         else:
@@ -134,18 +139,20 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
 
     for scanned, data, digest in new_files:
         tombstone = rows.get(scanned.rel_path)
-        with db.transaction():
-            if missing_by_hash.get(digest):
-                moved = missing_by_hash[digest].pop(0)
-                missing.remove(moved)
+        if missing_by_hash.get(digest):
+            moved = missing_by_hash[digest].pop(0)
+            missing.remove(moved)
+            with db.transaction():
                 if tombstone is not None:
                     db.execute("DELETE FROM documents WHERE id = ?;", (tombstone["id"],))
                 db.execute(
                     "UPDATE documents SET rel_path = ?, mtime_ns = ?, size = ?, updated_at = ? WHERE id = ?;",
                     (scanned.rel_path, scanned.mtime_ns, scanned.size, _now(), moved["id"]),
                 )
-                stats.moved += 1
-                continue
+            stats.moved += 1
+            continue
+        prepared = _prepare(data, scanned)
+        with db.transaction():
             if tombstone is not None:
                 doc_id = tombstone["id"]
             else:
@@ -153,7 +160,7 @@ def _run(db, root, source_id, stats, *, max_bytes, max_pdf_bytes, stability_seco
                     "INSERT INTO documents (source_id, rel_path, mime, content_hash, status) VALUES (?, ?, ?, ?, 'active');",
                     (source_id, scanned.rel_path, scanned.mime, digest),
                 ).lastrowid
-            status = _store(db, source_id, doc_id, scanned, data, digest)
+            status = _store(db, source_id, doc_id, scanned, digest, prepared)
         stats.added += 1
         stats.errors += status == "error"
 
@@ -182,18 +189,35 @@ def _parser_now_available(row: dict[str, Any]) -> bool:
     return True
 
 
-def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, digest: str) -> str:
-    """Parse and chunk new content for a document, or mark it as a duplicate; return its status.
+@dataclass(frozen=True)
+class _Prepared:
+    """A parsed and chunked file, ready to be written; or why it cannot be indexed."""
+
+    title: str | None = None
+    meta: dict[str, Any] = field(default_factory=dict)
+    chunks: list[Chunk] = field(default_factory=list)
+    failure: tuple[str, str] | None = None  # (document status, reason)
+
+
+def _prepare(data: bytes, scanned: ScannedFile) -> _Prepared:
+    """Parse and chunk a file. Slow for large PDFs, so call it outside any transaction."""
+    try:
+        parsed, meta = _parse_bytes(data, scanned)
+    except pdf_parser.UnindexableDocumentError as exc:
+        return _Prepared(failure=("skipped", str(exc)))
+    except pdf_parser.DocumentParseError as exc:
+        return _Prepared(failure=("error", str(exc)))
+    return _Prepared(title=parsed.title, meta=meta, chunks=chunk_document(parsed))
+
+
+def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, digest: str, prepared: _Prepared) -> str:
+    """Write a prepared file to its document row, or mark it as a duplicate; return its status.
 
     A file that cannot be indexed is recorded on its document row ('skipped' with
     the reason, or 'error' for a corrupt file) without stopping the run.
     """
-    try:
-        parsed, meta = _parse_bytes(data, scanned)
-    except pdf_parser.UnindexableDocumentError as exc:
-        return _record_unindexed(db, doc_id, scanned, digest, "skipped", str(exc))
-    except pdf_parser.DocumentParseError as exc:
-        return _record_unindexed(db, doc_id, scanned, digest, "error", str(exc))
+    if prepared.failure is not None:
+        return _record_unindexed(db, doc_id, scanned, digest, *prepared.failure)
     canonical = db.fetchone(
         "SELECT id FROM documents WHERE source_id = ? AND content_hash = ? AND status = 'active' AND id != ? "
         "ORDER BY id LIMIT 1;",
@@ -209,13 +233,13 @@ def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, d
         """,
         (
             scanned.rel_path,
-            parsed.title,
+            prepared.title,
             scanned.mime,
             digest,
             NORM_VERSION,
             scanned.mtime_ns,
             scanned.size,
-            json.dumps(meta, ensure_ascii=False),
+            json.dumps(prepared.meta, ensure_ascii=False),
             status,
             canonical["id"] if canonical is not None else None,
             _now(),
@@ -225,7 +249,7 @@ def _store(db, source_id: int, doc_id: int, scanned: ScannedFile, data: bytes, d
     if status == "duplicate":
         db.execute("DELETE FROM chunks WHERE document_id = ?;", (doc_id,))
     else:
-        _upsert_chunks(db, doc_id, chunk_document(parsed))
+        _upsert_chunks(db, doc_id, prepared.chunks)
     return status
 
 
@@ -288,16 +312,18 @@ def _resolve_duplicates(db, root: Path, source_id: int, files: dict[str, Scanned
             "ORDER BY id LIMIT 1;",
             (source_id, dup["content_hash"]),
         )
-        with db.transaction():
-            if canonical is not None:
-                if canonical["id"] != dup["duplicate_of"]:
+        if canonical is not None:
+            if canonical["id"] != dup["duplicate_of"]:
+                with db.transaction():
                     db.execute("UPDATE documents SET duplicate_of = ? WHERE id = ?;", (canonical["id"], dup["id"]))
-                continue
-            scanned = files.get(dup["rel_path"])
-            if scanned is None:  # not readable in this run (deferred); retry next run
-                continue
-            data = (root / dup["rel_path"]).read_bytes()
-            _store(db, source_id, dup["id"], scanned, data, _sha256(data))
+            continue
+        scanned = files.get(dup["rel_path"])
+        if scanned is None:  # not readable in this run (deferred); retry next run
+            continue
+        data = (root / dup["rel_path"]).read_bytes()
+        prepared = _prepare(data, scanned)
+        with db.transaction():
+            _store(db, source_id, dup["id"], scanned, _sha256(data), prepared)
 
 
 def _parse_bytes(data: bytes, scanned: ScannedFile) -> tuple[ParsedDocument, dict[str, Any]]:

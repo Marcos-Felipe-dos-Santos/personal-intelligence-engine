@@ -46,7 +46,6 @@ def _ingest(db, root):
     return ingest_folder(db, root, source_name="notas", stability_seconds=0)
 
 
-@pytest.mark.xfail(strict=True, reason="files are parsed inside the write transaction")
 def test_other_connections_can_write_while_a_file_is_parsed(db, tmp_path, writes_while_parsing):
     root = tmp_path / "docs"
     root.mkdir()
