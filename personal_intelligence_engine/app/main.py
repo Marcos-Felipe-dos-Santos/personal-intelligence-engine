@@ -193,6 +193,15 @@ class PIEApp:
         if self.entries_repo.get_structured_entry_by_raw_id(raw.id) is not None:
             raise AlreadyStructuredError(f"Entry '{raw.id}' was already categorized.")
 
+    def entry_for_raw(self, raw_entry_id: str) -> dict | None:
+        """The categorized entry of a captured message, or None while there is none."""
+        structured = self.entries_repo.get_structured_entry_by_raw_id(raw_entry_id)
+        if structured is None:
+            return None
+        raw = self.db.fetchone("SELECT metadata_json FROM raw_entries WHERE id = ?;", (raw_entry_id,))
+        assert raw is not None
+        return {**self._entry_result(structured), "private": is_private(raw["metadata_json"])}
+
     def _record_extraction_failure(self, raw: RawEntry, exc: Exception) -> None:
         with self.db.transaction():
             self.entries_repo.update_raw_entry_status(

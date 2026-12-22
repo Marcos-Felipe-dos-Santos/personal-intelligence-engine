@@ -51,6 +51,27 @@ pie queue run --once
 
 Canais que não podem esperar a IA (o bot do Telegram) salvam o texto primeiro e o colocam na fila: o texto bruto, o id único da mensagem e a linha da fila são gravados numa só transação, então uma mensagem não se perde nem entra duas vezes. Depois, um worker categoriza um item por vez. Se ele morrer, o item é retomado após 15 minutos; se o extrator falhar, o item espera de 1 minuto a 6 horas entre as tentativas, por cerca de seis dias, e então aparece como falho. O `pie entries retry <id>` continua valendo para qualquer um deles, menos enquanto um worker está com o item. O status nunca mostra o texto.
 
+### Bot do Telegram
+
+```bash
+pie bot whoami     # escreva antes para o bot; mostra o seu id numérico
+pie bot check      # configuração e token
+pie-bot            # o mesmo que: pie bot run
+```
+
+O bot salva cada mensagem de texto sua como uma entrada do diário e responde como ela foi arquivada. Crie-o com o [@BotFather](https://t.me/BotFather) e configure, só em `$PIE_HOME/.env`:
+
+```text
+PIE_TELEGRAM_BOT_TOKEN=...
+PIE_TELEGRAM_ALLOWED_USER_ID=...
+PIE_EXTRACTOR_BACKEND=claude,local
+```
+
+- Ele pergunta ao Telegram se há mensagens (long polling), então nenhuma porta é aberta. Só responde ao seu id, na sua conversa privada; qualquer outra pessoa é ignorada, sem resposta.
+- A mensagem é salva antes de ser confirmada ao Telegram, então uma queda não perde nem repete nada. A categorização roda em outra thread; se a IA estiver fora, o bot avisa e arquiva depois.
+- Áudio, foto e edição não são guardados, e o bot avisa.
+- As mensagens passam pelos servidores do Telegram, inclusive as que começam com `privado:`, e conversas com bots não têm criptografia de ponta a ponta. Nunca mande senhas. O Telegram descarta mensagens que esperam o bot por mais de 24 horas.
+
 ### Revisar e editar entradas
 
 ```bash

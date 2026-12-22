@@ -12,8 +12,6 @@ from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 from tests.fake_telegram import ME, STRANGER, FakeTelegram
 
-pytestmark = pytest.mark.xfail(strict=True, reason="there is no Telegram bot")
-
 TOKEN = "123456:AAsecretsecretsecret"
 
 

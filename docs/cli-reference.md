@@ -120,6 +120,27 @@ pie queue run --once
 
 Channels that cannot wait for the AI (the Telegram bot) save the text first and queue it: the raw entry, a unique message id and the queue row are written in one transaction, so a message is neither lost nor saved twice. A worker then categorizes one item at a time. If it dies, the item is taken again after 15 minutes; if the extractor fails, the item waits from 1 minute up to 6 hours between tries, for about six days, and then shows up as failed. `pie entries retry <id>` still works for any of them, except while a worker has it. The status never shows the text.
 
+### Telegram bot
+
+```bash
+pie bot whoami     # write to the bot first; shows your numeric id
+pie bot check      # settings and token
+pie-bot            # same as: pie bot run
+```
+
+The bot saves every text message you send it as a diary entry and answers with how it was filed. Create it with [@BotFather](https://t.me/BotFather) and set, in `$PIE_HOME/.env` only:
+
+```text
+PIE_TELEGRAM_BOT_TOKEN=...
+PIE_TELEGRAM_ALLOWED_USER_ID=...
+PIE_EXTRACTOR_BACKEND=claude,local
+```
+
+- It asks Telegram for updates (long polling), so no port is opened. It answers only your id, in your private chat; anyone else is ignored without a reply.
+- A message is saved before it is confirmed to Telegram, so a crash neither loses nor repeats it. Categorization happens in another thread; if the AI is down, the bot says so and files the message later.
+- Voice, photos and edits are not saved, and the bot says it.
+- Messages pass through Telegram's servers, including the ones starting with `privado:`, and bot chats are not end-to-end encrypted. Never send passwords. Telegram drops messages that wait more than 24 hours for the bot.
+
 ### Edit an entry under review
 
 ```bash

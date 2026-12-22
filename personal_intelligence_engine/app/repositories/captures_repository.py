@@ -36,13 +36,30 @@ class CapturesRepository:
         )
         self._db.commit()
 
-    def update_reply(self, raw_entry_id: str, reply: dict) -> None:
-        """Replace what the channel needs to answer about this capture."""
+    def get_with_reply(self, raw_entry_id: str) -> dict | None:
+        item = self.get(raw_entry_id)
+        return {**item, "reply": json.loads(item["reply_json"])} if item is not None else None
+
+    def set_reply(self, raw_entry_id: str, key: str, value: object) -> None:
+        """Set one field of what the channel needs to answer; other threads may be setting another."""
         self._db.execute(
-            "UPDATE captures SET reply_json = ? WHERE raw_entry_id = ?;",
-            (json.dumps(reply, ensure_ascii=False), raw_entry_id),
+            "UPDATE captures SET reply_json = json_set(reply_json, '$.' || ?, json(?)) WHERE raw_entry_id = ?;",
+            (key, json.dumps(value, ensure_ascii=False), raw_entry_id),
         )
         self._db.commit()
+
+    def unanswered(self, channel: str, limit: int = 20) -> list[dict]:
+        """Finished captures whose person was not told yet, oldest first."""
+        rows = self._db.fetchall(
+            """
+            SELECT c.* FROM captures c JOIN raw_entries r ON r.id = c.raw_entry_id
+            WHERE c.channel = ? AND c.state IN ('done', 'failed') AND r.deleted_at IS NULL
+              AND json_extract(c.reply_json, '$.answered') IS NULL
+            ORDER BY c.created_at LIMIT ?;
+            """,
+            (channel, limit),
+        )
+        return [{**dict(row), "reply": json.loads(row["reply_json"])} for row in rows]
 
     def next_due(self, now: datetime) -> str | None:
         """The oldest item waiting for its turn, or whose worker went silent."""

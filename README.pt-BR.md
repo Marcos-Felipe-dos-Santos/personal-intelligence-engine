@@ -31,6 +31,7 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
 ## O que já existe
 
 - **Diário curado:** `pie add` → extração (palavras-chave por padrão; Claude Haiku ou modelo local opcionais, em cadeia) → validação Pydantic → SQLite → nota Markdown. O texto original (`raw_entries.content`) é imutável.
+- **Bot do Telegram:** mensagens viram entradas do diário, salvas antes de qualquer outra coisa e categorizadas por uma fila durável; responde a uma só pessoa e não abre porta.
 - **Tipos e áreas da vida:** cada entrada tem até três tipos e três áreas, de uma lista que o usuário edita com `pie areas`; filtros e relatórios enxergam todos.
 - **Revisão humana:** aprovar, rejeitar e editar com histórico de revisões; o reprocess não sobrescreve edições, aprovações nem os overrides do `pie add`.
 - **Relatórios:** diário, semanal, por projeto, de decisões e de tarefas.
@@ -125,6 +126,7 @@ pie-mcp                                  # MCP do segundo cérebro (extra mcp); 
 | Comando | Para quê |
 |---|---|
 | `pie add`, `pie review`, `pie entries` | Capturar, revisar, editar, listar, apagar, restaurar e reprocessar entradas |
+| `pie bot`, `pie-bot` | Bot do Telegram que captura entradas do diário |
 | `pie queue` | Mostra e roda a fila de mensagens capturadas |
 | `pie areas` | Lista, cria, renomeia e arquiva áreas da vida |
 | `pie search` | Buscar no diário |
