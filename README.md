@@ -64,11 +64,11 @@ Everything lives in SQLite, on your computer or server. The text you wrote is ne
 ```mermaid
 flowchart TB
     you(["You"])
-    docs["Notes, PDFs and docs"]
-    ai["Categorization<br/>Haiku, local model<br/>or keywords"]
+    docs["Notes, PDFs<br/>and docs"]
+    ai["Categorization<br/>Haiku, local<br/>or keywords"]
     diary[("Diary<br/>pie.db")]
     index[("Documents<br/>index.db")]
-    notes["Notes .md and reports"]
+    notes["Notes .md<br/>and reports"]
     claude(["Claude"])
 
     you -->|"Telegram, with a queue"| ai
