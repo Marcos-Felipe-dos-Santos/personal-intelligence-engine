@@ -138,6 +138,8 @@ PIE_EXTRACTOR_BACKEND=claude,local
 
 - It asks Telegram for updates (long polling), so no port is opened. It answers only your id, in your private chat; anyone else is ignored without a reply.
 - A message is saved before it is confirmed to Telegram, so a crash neither loses nor repeats it. Categorization happens in another thread; if the AI is down, the bot says so and files the message later.
+- Each filed entry has buttons: **Tipo** and **Área** (several choices, saved together with "Pronto"), **Projeto**, **Apagar** (with "Desfazer") and, when the AI was in doubt, **Está certo**. Corrections count as human edits, so reprocessing keeps them, and they take the entry out of review.
+- `/hoje`, `/buscar words` and `/pendentes` look up entries. Private entries are only counted.
 - Voice, photos and edits are not saved, and the bot says it.
 - Messages pass through Telegram's servers, including the ones starting with `privado:`, and bot chats are not end-to-end encrypted. Never send passwords. Telegram drops messages that wait more than 24 hours for the bot.
 

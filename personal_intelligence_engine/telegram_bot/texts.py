@@ -27,9 +27,39 @@ EDITED = (
 )
 HELP = (
     "Mande qualquer texto e eu guardo no seu diário, com tipo, área e projeto.\n\n"
+    "/hoje: o que entrou hoje\n"
+    "/buscar palavras: procura no diário\n"
+    "/pendentes: o que espera a sua confirmação\n\n"
     "Comece com privado: para a mensagem não ir para a IA na nuvem (ela ainda passa pelo Telegram).\n"
     "Não mande senhas por aqui."
 )
+
+CHOOSE_TYPES = "Que tipos? O primeiro que você marcar é o principal. Toque em Pronto para salvar."
+CHOOSE_AREAS = "Que áreas? Toque em Pronto para salvar."
+CHOOSE_PROJECT = "Qual projeto?"
+ASK_PROJECT = "Qual é o nome do projeto?"
+ASK_PROJECT_FULL = f"{ASK_PROJECT} Responda a esta mensagem com o nome."
+ASK_AGAIN = "Esse menu ficou antigo. Abra de novo pelo botão."
+ASK_QUERY = "Escreva o que procurar depois do comando. Exemplo: /buscar roteador"
+NEEDS_TYPE = "Marque pelo menos um tipo."
+TOO_MANY = "No máximo 3. Desmarque um antes."
+GONE = "Essa entrada não está mais no diário."
+DELETED = "Apagado do diário. A sua mensagem continua aqui no chat; apague-a também, se quiser."
+
+
+def hidden(count: int) -> str:
+    """How many private entries were left out of an answer."""
+    if not count:
+        return ""
+    return f"\n({count} privada{'s' if count > 1 else ''} não aparece{'m' if count > 1 else ''} aqui)"
+
+
+def line(entry: dict, area_names: dict[str, str]) -> str:
+    """One entry in a list."""
+    labels = [TYPE_LABELS[EntryType(value)] for value in entry["types"]]
+    labels += [area_names.get(area, area) for area in entry["areas"]]
+    summary = entry["summary"]
+    return f"• {summary if len(summary) <= 160 else summary[:157] + '…'} ({', '.join(labels)})"
 
 
 def filed(entry: dict, area_names: dict[str, str]) -> str:

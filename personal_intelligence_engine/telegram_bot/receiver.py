@@ -9,7 +9,9 @@ from datetime import UTC, datetime
 
 from personal_intelligence_engine.app.main import PIEApp
 from personal_intelligence_engine.telegram_bot import texts
-from personal_intelligence_engine.telegram_bot.api import TelegramAPI, TelegramError
+from personal_intelligence_engine.telegram_bot.api import Keyboard, TelegramAPI, TelegramError
+from personal_intelligence_engine.telegram_bot.corrections import Corrections
+from personal_intelligence_engine.telegram_bot.lookups import Lookups
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,8 @@ class Receiver:
         self._app = app
         self._allowed = allowed_user_id
         self._wake_worker = wake_worker or threading.Event()
+        self._corrections = Corrections(api, app)
+        self._lookups = Lookups(app)
         # Asking for updates from `offset` confirms the ones before it. A new
         # process starts without one and gets again whatever was not confirmed.
         self.offset: int | None = None
@@ -67,6 +71,12 @@ class Receiver:
                 else:
                     logger.warning("ignored a message from someone else")
                 return
+        query = update.get("callback_query")
+        if query is not None:
+            if self._is_owner(query.get("from"), (query.get("message") or {}).get("chat")):
+                self._corrections.on_tap(query)
+            else:
+                logger.warning("ignored a button pressed by someone else")
 
     def _is_owner(self, sender: dict | None, chat: dict | None) -> bool:
         """The configured person, in their private chat with the bot."""
@@ -83,16 +93,16 @@ class Receiver:
         text = message.get("text")
         if text is None or not text.strip():
             self._say(chat_id, texts.UNSUPPORTED, reply_to=message_id)
+        elif self._corrections.on_project_name(message):
+            pass
         elif text.startswith("/"):
-            self._on_command(chat_id, message_id, text)
+            for answer, keyboard in self._lookups.answer(text):
+                self._say(chat_id, answer, reply_to=message_id, keyboard=keyboard)
         else:
             self._capture(chat_id, message_id, text)
 
     def _on_edit(self, message: dict) -> None:
         self._say(message["chat"]["id"], texts.EDITED, reply_to=message["message_id"])
-
-    def _on_command(self, chat_id: int, message_id: int, text: str) -> None:
-        self._say(chat_id, texts.HELP, reply_to=message_id)
 
     def _capture(self, chat_id: int, message_id: int, text: str) -> None:
         reply = {"chat_id": chat_id, "message_id": message_id}
@@ -105,10 +115,12 @@ class Receiver:
                 self._app.captures_repo.set_reply(captured.raw_entry_id, "answer_id", answer_id)
         self._wake_worker.set()
 
-    def _say(self, chat_id: int, text: str, *, reply_to: int | None = None) -> int | None:
+    def _say(
+        self, chat_id: int, text: str, *, reply_to: int | None = None, keyboard: Keyboard | None = None
+    ) -> int | None:
         """Send a message; not being able to is logged, never raised: what matters is already saved."""
         try:
-            return self._api.send_message(chat_id, text, reply_to=reply_to)
+            return self._api.send_message(chat_id, text, reply_to=reply_to, keyboard=keyboard)
         except TelegramError as exc:
             logger.warning("answer not sent: %s", exc)
             return None
