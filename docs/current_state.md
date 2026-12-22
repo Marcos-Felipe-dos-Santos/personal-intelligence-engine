@@ -30,7 +30,7 @@ The future Assistant Layer is documented but not implemented. There is no RAG, e
 - `pie entries reprocess <structured_entry_id>` applies safe reprocessing for one entry.
 - `pie entries reprocess --status <status> --dry-run` previews batch reprocessing by status.
 - `pie entries reprocess --status <status> --limit <n>` applies batch reprocessing with per-entry transactions.
-- `pie search "<query>"` runs FTS5 full-text search (accent- and case-insensitive, ranked) with a substring fallback.
+- `pie search "<query>"` runs FTS5 full-text search (accent- and case-insensitive, ranked), then a substring search, then any word of the query.
 - `pie entries rebuild-search-index` repairs the full-text index (normally kept in sync by triggers).
 - `pie review list` lists entries waiting for human review.
 - `pie review show <structured_entry_id>` shows one review entry.

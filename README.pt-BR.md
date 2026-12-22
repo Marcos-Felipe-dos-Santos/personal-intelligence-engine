@@ -86,7 +86,7 @@ O PIE caminha para dois usos separados: um **diário** alimentado por mensagens 
 ## Limitações e trabalho pendente
 
 - **Sem piloto ainda.** O guia de instalação e os timers foram testados por sintaxe e no CI, não num Debian rodando 24/7. As metas de RAM e tempo são estimativas até o piloto medir.
-- **A busca é lexical.** No corpus sintético, o FTS5 acerta 100% das perguntas literais e sem acento e 0% das paráfrases. Embeddings só entram se a avaliação com notas reais justificar.
+- **A busca é lexical.** No corpus sintético, o FTS5 acerta 100% das perguntas literais e sem acento, com palavras-chave ou pergunta inteira, e de 30% a 70% das paráfrases. Embeddings só entram se a avaliação com notas reais justificar.
 - **Extrator heurístico.** O extrator padrão classifica por palavras-chave; a confiança dele não mede qualidade real. Use `--project`, `--type` e `--tag` no `pie add`.
 - **Sem criptografia em repouso.** Os arquivos ficam em texto claro, protegidos por permissões 0600 e pelo sistema operacional. Criptografia de backups (age) não foi implementada.
 - **Concorrência não testada de ponta a ponta.** Ingestão, MCP e `pie add` ao mesmo tempo usam `BEGIN IMMEDIATE` e timeout, mas o teste combinado previsto no plano ainda não existe.

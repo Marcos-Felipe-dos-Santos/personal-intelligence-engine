@@ -33,7 +33,7 @@ from personal_intelligence_engine.app.services.access_log_service import AccessL
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.index.search import MAX_CONTEXT, MAX_TOP_K, get_chunk, search_docs
-from personal_intelligence_engine.storage.fts import find_first_match, query_terms, snippet_window
+from personal_intelligence_engine.storage.fts import MATCH_ALL, locate_match, snippet_window
 from personal_intelligence_engine.storage.sqlite import connect_readonly
 
 logger = logging.getLogger(__name__)
@@ -218,11 +218,10 @@ class PIETools:
             _check_top_k(top_k)
             _check_enum(entry_type, EntryType, "entry_type")
             rows = self._entries.search_entries(text, entry_type=entry_type, project=project, limit=top_k)
-            terms = query_terms(text)
             entries = []
             for row in rows:
                 content = " ".join((row["raw_content"] or "").split())
-                start, end = snippet_window(content, find_first_match(content, terms), SNIPPET_CHARS)
+                start, end = snippet_window(content, locate_match(content, text, row["match"]), SNIPPET_CHARS)
                 entries.append(
                     {
                         "structured_entry_id": row["structured_entry_id"],
@@ -235,7 +234,8 @@ class PIETools:
                         "snippet": content[start:end],
                     }
                 )
-            return {"entries": entries}, [e["structured_entry_id"] for e in entries]
+            match = rows[0]["match"] if rows else MATCH_ALL
+            return {"match": match, "entries": entries}, [e["structured_entry_id"] for e in entries]
 
         return self._run(
             "search_memory", {"project": project, "entry_type": entry_type, "top_k": top_k}, query, produce

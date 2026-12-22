@@ -12,7 +12,15 @@ from personal_intelligence_engine.app.domain.schemas import (
     StructuredEntry,
 )
 from personal_intelligence_engine.app.repositories.database import Database
-from personal_intelligence_engine.storage.fts import build_fts_query, fold, query_terms
+from personal_intelligence_engine.storage.fts import (
+    MATCH_ALL,
+    MATCH_ANY,
+    build_any_word_query,
+    build_fts_query,
+    content_words,
+    fold,
+    query_terms,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -353,23 +361,32 @@ class EntriesRepository:
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
-        """Search non-deleted entries: FTS5 ranked search first, substring (LIKE) fallback.
+        """Search non-deleted entries: every word, then substring (LIKE), then any word.
 
         FTS5 ignores accents and case (unicode61 remove_diacritics 2) and ranks
         summary > project/tags > raw content. When it finds nothing, or the query
-        has no word characters, the previous substring search runs, so partial
-        words ("ipelin" -> "pipeline") still match.
+        has no word characters, the substring search runs, so partial words
+        ("ipelin" -> "pipeline") still match. The last resort is any content word
+        of the query, which is what makes whole questions work; those rows carry
+        match = "any" (the others, "all").
         """
         filters, filter_params = self._search_filters(entry_type, project, validation_status)
+        match, terms, rows = MATCH_ALL, query_terms(query), []
         match_query = build_fts_query(query)
         if match_query is not None:
             rows = self._search_fts(match_query, filters, filter_params, limit)
-            if rows:
-                terms = query_terms(query)
-                for row in rows:
-                    row["match_source"] = _fts_match_source(row, terms)
-                return rows
-        return self._search_like(query, filters, filter_params, limit)
+        if not rows:
+            substring_rows = self._search_like(query, filters, filter_params, limit)
+            if substring_rows:
+                return [{**row, "match": MATCH_ALL} for row in substring_rows]
+            any_word_query = build_any_word_query(query)
+            if any_word_query is not None:
+                rows = self._search_fts(any_word_query, filters, filter_params, limit)
+                match, terms = MATCH_ANY, [fold(word) for word in content_words(query)]
+        for row in rows:
+            row["match_source"] = _fts_match_source(row, terms)
+            row["match"] = match
+        return rows
 
     @staticmethod
     def _search_filters(

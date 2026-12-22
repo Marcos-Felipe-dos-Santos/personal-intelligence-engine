@@ -9,8 +9,6 @@ FIXTURES = Path(__file__).parent / "fixtures" / "rag_eval"
 CORPUS = FIXTURES / "corpus"
 QUESTIONS = FIXTURES / "questions.json"
 
-pytestmark = pytest.mark.xfail(strict=True, reason="search requires every word of the question")
-
 
 @pytest.fixture
 def db(tmp_path):

@@ -63,7 +63,10 @@ def build_server(config: Config | None = None, tools: PIETools | None = None) ->
         entry_type: str | None = None,
         top_k: TopK = DEFAULT_TOP_K,
     ) -> dict[str, Any]:
-        """Search the journal (accent- and case-insensitive); returns entries with a snippet around the match."""
+        """Search the journal (accent- and case-insensitive); returns entries with a snippet around the match.
+
+        match is "all" when the entries have every word, "any" when only some words matched (weaker evidence).
+        """
         return _guard(lambda: pie.search_memory(query, project=project, entry_type=entry_type, top_k=top_k))
 
     @server.tool(annotations=read_only, structured_output=True)
@@ -98,7 +101,10 @@ def build_server(config: Config | None = None, tools: PIETools | None = None) ->
 
     @server.tool(annotations=read_only, structured_output=True)
     def search_docs(query: Query, source: str | None = None, top_k: TopK = DEFAULT_TOP_K) -> dict[str, Any]:
-        """Search indexed notes and documents; each hit has file, section, character offsets and a snippet."""
+        """Search indexed notes and documents; each hit has file, section, character offsets and a snippet.
+
+        match is "all" when the hits have every word, "any" when only some words matched (weaker evidence).
+        """
         return _guard(lambda: pie.search_docs(query, source=source, top_k=top_k))
 
     @server.tool(annotations=read_only, structured_output=True)

@@ -7,6 +7,10 @@ for PDFs, the extracted text layer (pages joined, page in heading_path), so
 the check is against that text, not the PDF bytes. Results are bounded in
 count and size so they fit in a model's context.
 
+A search first requires every word of the query. If no chunk has them all (a
+whole question, for example), it returns chunks with any content word and says
+so in `SearchResult.match`.
+
 Functions take a plain `sqlite3.Connection`, so they work on the read-only
 connection from `storage.sqlite.connect_readonly` as well as on the writer.
 """
@@ -16,7 +20,14 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import asdict, dataclass, field
 
-from personal_intelligence_engine.storage.fts import build_fts_query, find_first_match, query_terms, snippet_window
+from personal_intelligence_engine.storage.fts import (
+    MATCH_ALL,
+    MATCH_ANY,
+    build_any_word_query,
+    build_fts_query,
+    locate_match,
+    snippet_window,
+)
 
 DEFAULT_TOP_K = 8
 MAX_TOP_K = 20
@@ -58,9 +69,15 @@ class SearchResult:
     query: str
     hits: list[SearchHit] = field(default_factory=list)
     truncated: bool = False
+    match: str = MATCH_ALL
 
     def as_dict(self) -> dict:
-        return {"query": self.query, "truncated": self.truncated, "hits": [hit.as_dict() for hit in self.hits]}
+        return {
+            "query": self.query,
+            "match": self.match,
+            "truncated": self.truncated,
+            "hits": [hit.as_dict() for hit in self.hits],
+        }
 
 
 @dataclass(frozen=True)
@@ -110,7 +127,8 @@ def search_docs(
 ) -> SearchResult:
     """Rank active chunks by BM25 and return at most `top_k` hits with evidence spans.
 
-    Hits stop early (and `truncated` is set) when the snippets would exceed
+    `match` in the result is "all" when every word was required and "any" when
+    nothing had them all and the hits have only some of the words. Hits stop early (and `truncated` is set) when the snippets would exceed
     `max_total_chars` in total.
     """
     if not 1 <= top_k <= MAX_TOP_K:
@@ -123,34 +141,19 @@ def search_docs(
     if match_query is None:
         raise ValueError("query has no searchable words")
 
-    filters = ["chunks_fts MATCH ?", "d.status = 'active'"]
-    params: list[object] = [match_query]
-    if source is not None:
-        filters.append("s.name = ?")
-        params.append(source)
-    sql = f"""
-        SELECT
-            c.id AS chunk_id, c.document_id, c.ordinal, c.text, c.heading_path, c.char_start, c.char_end,
-            d.rel_path, d.url, d.title, s.name AS source,
-            bm25(chunks_fts, {_BM25_WEIGHTS[0]}, {_BM25_WEIGHTS[1]}) AS rank
-        FROM chunks_fts
-        JOIN chunks c ON c.id = chunks_fts.rowid
-        JOIN documents d ON d.id = c.document_id
-        JOIN sources s ON s.id = d.source_id
-        WHERE {" AND ".join(filters)}
-        ORDER BY rank, c.id
-        LIMIT ?;
-    """
-    rows = _rows(conn, sql, (*params, top_k))
+    match = MATCH_ALL
+    rows = _ranked_chunks(conn, match_query, source, top_k)
+    if not rows and (any_word_query := build_any_word_query(query)) is not None:
+        rows = _ranked_chunks(conn, any_word_query, source, top_k)
+        match = MATCH_ANY if rows else MATCH_ALL
 
-    terms = query_terms(query)
     hits: list[SearchHit] = []
     total = 0
     truncated = False
     for row in rows:
         text = row["text"]
-        match = find_first_match(text, terms)
-        start, end = snippet_window(text, match, snippet_chars)
+        found = locate_match(text, query, match)
+        start, end = snippet_window(text, found, snippet_chars)
         snippet = text[start:end]
         if total + len(snippet) > max_total_chars:
             truncated = True
@@ -169,15 +172,37 @@ def search_docs(
                 heading_path=row["heading_path"],
                 char_start=row["char_start"],
                 char_end=row["char_end"],
-                match_start=base + match[0] if match else None,
-                match_end=base + match[1] if match else None,
+                match_start=base + found[0] if found else None,
+                match_end=base + found[1] if found else None,
                 snippet_start=base + start,
                 snippet_end=base + end,
                 snippet=snippet,
                 score=-row["rank"],
             )
         )
-    return SearchResult(query=query, hits=hits, truncated=truncated)
+    return SearchResult(query=query, hits=hits, truncated=truncated, match=match)
+
+
+def _ranked_chunks(conn: sqlite3.Connection, match_query: str, source: str | None, limit: int) -> list[dict]:
+    filters = ["chunks_fts MATCH ?", "d.status = 'active'"]
+    params: list[object] = [match_query]
+    if source is not None:
+        filters.append("s.name = ?")
+        params.append(source)
+    sql = f"""
+        SELECT
+            c.id AS chunk_id, c.document_id, c.ordinal, c.text, c.heading_path, c.char_start, c.char_end,
+            d.rel_path, d.url, d.title, s.name AS source,
+            bm25(chunks_fts, {_BM25_WEIGHTS[0]}, {_BM25_WEIGHTS[1]}) AS rank
+        FROM chunks_fts
+        JOIN chunks c ON c.id = chunks_fts.rowid
+        JOIN documents d ON d.id = c.document_id
+        JOIN sources s ON s.id = d.source_id
+        WHERE {" AND ".join(filters)}
+        ORDER BY rank, c.id
+        LIMIT ?;
+    """
+    return _rows(conn, sql, (*params, limit))
 
 
 def get_chunk(conn: sqlite3.Connection, chunk_id: int, *, context: int = 1) -> ChunkContext | None:

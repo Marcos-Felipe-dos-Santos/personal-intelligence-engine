@@ -6,7 +6,9 @@ same questions run against every method, so the numbers are comparable:
 
 - `like`: the naive baseline, every query word as a case-insensitive substring
   (SQLite LIKE folds ASCII case only, not accents);
-- `fts`: `index.search.search_docs` (FTS5, accents and case ignored, BM25).
+- `fts`: `index.search.search_docs` (FTS5, accents and case ignored, BM25);
+- `fts-question`: the same search, but with the whole question as the query,
+  which is what a client sends when it does not pick keywords.
 
 The hybrid method (FTS5 + embeddings with RRF) is added here when it exists.
 """
@@ -30,7 +32,7 @@ from personal_intelligence_engine.storage.fts import WORD_RE
 QUESTIONS_VERSION = 1
 DEFAULT_K = 5
 DEFAULT_MRR_K = 10
-METHODS = ("like", "fts")
+METHODS = ("like", "fts", "fts-question")
 EVAL_SOURCE = "eval"
 
 
@@ -179,6 +181,7 @@ def _fts_documents(conn: sqlite3.Connection, query: str, source: str | None) -> 
 _RANKERS: dict[str, Callable[[sqlite3.Connection, str, str | None], list[str]]] = {
     "like": _like_documents,
     "fts": _fts_documents,
+    "fts-question": _fts_documents,
 }
 
 
@@ -213,8 +216,9 @@ def evaluate(
         ranks: dict[str, int | None] = {}
         latencies: list[float] = []
         for question in questions:
+            text = question.question or question.query if method == "fts-question" else question.query
             started = time.perf_counter()
-            documents = rank_documents(conn, method, question.query, source=question.source)
+            documents = rank_documents(conn, method, text, source=question.source)
             latencies.append((time.perf_counter() - started) * 1000)
             positions = [documents.index(path) + 1 for path in question.expected if path in documents]
             ranks[question.id] = min(positions) if positions else None
