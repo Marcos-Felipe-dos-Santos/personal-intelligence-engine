@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from personal_intelligence_engine.app.domain.taxonomy import distinct_types
 from personal_intelligence_engine.app.domain.types import (
+    LOW_CONFIDENCE_THRESHOLD,
     AuditAction,
     AuditStatus,
     EntryStatus,
@@ -218,6 +219,14 @@ class StructuredEntryRevision(BaseModel):
 # Extraction Result (output from extractors)
 # ---------------------------------------------------------------------------
 
+class Provenance(BaseModel):
+    """Who produced an extraction, for the audit log."""
+
+    method: str
+    model_name: str | None = None
+    prompt_version: str | None = None
+
+
 class ExtractionResult(BaseModel):
     """Output from an extractor (fake or LLM).
 
@@ -234,6 +243,7 @@ class ExtractionResult(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0)
     tags: list[str] = Field(default_factory=list)
     extra: dict[str, Any] = Field(default_factory=dict)
+    provenance: Provenance | None = Field(default=None, exclude=True)
 
     @model_validator(mode="before")
     @classmethod
@@ -250,6 +260,16 @@ class ExtractionResult(BaseModel):
     def types(self) -> list[EntryType]:
         """Every type, main one first, without duplicates."""
         return distinct_types(self.entry_type, self.secondary_types)
+
+    @property
+    def doubts(self) -> list[str]:
+        """What the extractor was unsure about (see adapters.categorizer)."""
+        return list(self.extra.get("doubts") or [])
+
+    @property
+    def needs_review(self) -> bool:
+        """Whether a person should confirm this before it counts as valid."""
+        return self.confidence < LOW_CONFIDENCE_THRESHOLD or bool(self.doubts)
 
     def to_structured_json(self) -> str:
         """Serialize the full extraction result to JSON string."""

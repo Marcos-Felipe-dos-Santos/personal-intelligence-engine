@@ -6,12 +6,15 @@ Entry point: `pie` (configured in pyproject.toml)
 from __future__ import annotations
 
 import sqlite3
+import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import click
 from pydantic import ValidationError
 
-from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
+from personal_intelligence_engine.app.adapters.categorizer import CategorizationContext
+from personal_intelligence_engine.app.adapters.extractor_factory import BACKENDS, build_backend
 from personal_intelligence_engine.app.cli.output import APPROXIMATE_NOTE
 from personal_intelligence_engine.app.config import Config, load_environment
 from personal_intelligence_engine.app.domain.types import EntryType
@@ -23,6 +26,7 @@ from personal_intelligence_engine.app.evaluation.runner import evaluate_extracto
 from personal_intelligence_engine.app.main import PIEApp, check_extractor_backend
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
+from personal_intelligence_engine.app.services.areas_service import AreasService
 from personal_intelligence_engine.app.services.backup_export_service import DEFAULT_KEEP_BACKUPS, prune_backups
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.health import IndexHealth, index_health
@@ -30,6 +34,10 @@ from personal_intelligence_engine.storage.filesystem import apply_private_umask
 from personal_intelligence_engine.storage.fts import MATCH_ALL, MATCH_ANY, locate_match, snippet_window
 
 EXTRACTION_QUALITY_FIXTURES = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "extraction_quality_cases.json"
+EVALUATION_CASES = {
+    "quality": EXTRACTION_QUALITY_FIXTURES,
+    "messages": EXTRACTION_QUALITY_FIXTURES.with_name("message_cases.json"),
+}
 
 
 def _format_validation_error(exc: ValidationError) -> str:
@@ -376,7 +384,7 @@ def evaluate() -> None:
     "--backend",
     default="fake",
     show_default=True,
-    type=click.Choice(["fake", "ollama"], case_sensitive=False),
+    type=click.Choice(BACKENDS, case_sensitive=False),
     help="Extractor backend to evaluate.",
 )
 @click.option(
@@ -384,16 +392,27 @@ def evaluate() -> None:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Optional Markdown output path.",
 )
+@click.option(
+    "--cases",
+    type=click.Choice(["quality", "messages"]),
+    default="quality",
+    show_default=True,
+    help="quality: the original cases; messages: chat-style messages with several types and areas.",
+)
+@click.option("--workers", type=click.IntRange(1, 4), default=1, show_default=True, help="Cases answered in parallel.")
 @click.option("--min-score", type=click.FloatRange(min=0, max=1), default=None,
               help="Fail if the synthetic average score is below this explicit threshold.")
-def evaluate_extraction(backend: str, output: Path | None, min_score: float | None) -> None:
+def evaluate_extraction(
+    backend: str, output: Path | None, cases: str, workers: int, min_score: float | None
+) -> None:
     """Run extraction quality evaluation and render Markdown."""
     try:
         extractor = _build_evaluation_extractor(backend)
         run = evaluate_extractor(
             extractor,
-            EXTRACTION_QUALITY_FIXTURES,
+            EVALUATION_CASES[cases],
             backend=backend.strip().lower(),
+            workers=workers,
         )
 
         if output is not None:
@@ -410,25 +429,21 @@ def evaluate_extraction(backend: str, output: Path | None, min_score: float | No
 
 
 def _build_evaluation_extractor(backend: str):
-    """Build an extractor for synthetic evaluation without opening the database."""
-    normalized_backend = backend.strip().lower()
-    if normalized_backend == "fake":
-        return FakeExtractor()
+    """Build an extractor for synthetic evaluation without opening the user's database."""
+    return build_backend(backend.strip().lower(), Config(), _evaluation_context)
 
-    if normalized_backend == "ollama":
-        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
 
-        config = Config(extractor_backend="ollama")
-        return LocalLLMExtractor(
-            base_url=config.ollama_base_url,
-            model=config.ollama_model,
-            timeout_seconds=config.llm_timeout_seconds,
-            max_retries=config.llm_max_retries,
-            retry_backoff_seconds=config.llm_retry_backoff_seconds,
-            allow_remote=config.allow_remote_ollama,
-        )
-
-    raise ValueError(f"Invalid evaluation backend '{backend}'. Use 'fake' or 'ollama'.")
+@lru_cache(maxsize=1)
+def _evaluation_context() -> CategorizationContext:
+    """The default areas, from a throwaway database, and the projects the message cases mention."""
+    with tempfile.TemporaryDirectory(prefix="pie-eval-") as folder:
+        db = Database(Config(pie_home=folder))
+        try:
+            db.run_migrations()
+            areas = AreasService(db).list()
+        finally:
+            db.close()
+    return CategorizationContext(areas=areas, projects=["Horta", "Site da feira"])
 
 
 @cli.group()

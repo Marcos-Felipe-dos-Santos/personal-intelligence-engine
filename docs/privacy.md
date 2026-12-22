@@ -62,8 +62,8 @@ Only commit synthetic examples under `examples/` and synthetic fixtures under `t
 7. **Model output in structured_json**: Extracted data may contain sensitive interpretations.
    - *Mitigation*: All data stays local. Review `structured_entries` periodically.
 
-8. **Cloud LLM risk**: Cloud APIs are not required by PIE. If a user adds one in the future, prompts and raw entries could leave the machine.
-   - *Mitigation*: Keep cloud APIs out of the default path and document any opt-in integration separately.
+8. **Cloud LLM risk**: Cloud AIs are not required by PIE and are off by default. With `PIE_EXTRACTOR_BACKEND=claude`, the text of every entry that is not private, the area list and the project names go to Anthropic.
+   - *Mitigation*: Start sensitive entries with `privado:`; they never reach a remote backend, and the diary MCP server does not show them. Never store passwords in PIE. The default backend stays `fake`.
 
 ## Recommendations
 

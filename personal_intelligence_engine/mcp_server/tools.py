@@ -172,7 +172,7 @@ class PIETools:
 
     @property
     def _entries(self) -> EntriesRepository:
-        return EntriesRepository(_ReadOnlyDB(self._journal))  # type: ignore[arg-type]
+        return EntriesRepository(_ReadOnlyDB(self._journal), include_private=False)  # type: ignore[arg-type]
 
     def _run_locked(
         self,
@@ -368,7 +368,7 @@ class PIETools:
             writer = self._writer
             assert writer is not None
             service = ReportService(
-                EntriesRepository(writer),
+                EntriesRepository(writer, include_private=False),
                 ReportsRepository(writer),
                 self._config.reports_dir,
                 self._config.local_timezone,

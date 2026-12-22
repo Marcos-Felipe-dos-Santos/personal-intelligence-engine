@@ -8,10 +8,13 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
-from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
+from personal_intelligence_engine.app.adapters.categorizer import CategorizationContext
+from personal_intelligence_engine.app.adapters.extractor_factory import build_backend, build_extractor
 from personal_intelligence_engine.app.adapters.markdown_writer import MarkdownWriter
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
     RawEntry,
@@ -22,6 +25,7 @@ from personal_intelligence_engine.app.domain.taxonomy import (
     MAX_AREAS,
     MAX_TYPES,
     entry_areas,
+    entry_doubts,
     entry_tags,
     entry_types,
     payload_of,
@@ -48,9 +52,10 @@ from personal_intelligence_engine.app.services.curation import (
     apply_overrides,
     decode_overrides,
     encode_overrides,
+    is_private,
     merge_tags,
 )
-from personal_intelligence_engine.app.services.extraction_service import ExtractionService, Extractor
+from personal_intelligence_engine.app.services.extraction_service import ExtractionService
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 from personal_intelligence_engine.app.services.markdown_service import MarkdownService
 from personal_intelligence_engine.app.services.queue_service import QueueService
@@ -85,12 +90,12 @@ class PIEApp:
         self.revisions_repo = RevisionsRepository(self.db)
 
         # Adapters
-        self.extractor = self._build_extractor()
+        self.areas = AreasService(self.db)
+        self.extractor = build_extractor(self.config, self._categorization_context)
         self.markdown_writer = MarkdownWriter(self.config.notes_dir)
 
         # Services
         self.ingestion = IngestionService(self.entries_repo)
-        self.areas = AreasService(self.db)
         self.extraction = ExtractionService(self.extractor, self.areas)
         self.validation = ValidationService(self.entries_repo)
         self.markdown = MarkdownService(self.markdown_writer, self.entries_repo)
@@ -119,27 +124,15 @@ class PIEApp:
             self.extraction,
             self.audit,
             self.markdown,
-            self.extractor,
         )
 
-    def _build_extractor(self) -> Extractor:
-        """Build the configured extraction adapter."""
-        if self.config.extractor_backend == "fake":
-            return FakeExtractor()
-
-        if self.config.extractor_backend == "ollama":
-            from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
-
-            return LocalLLMExtractor(
-                base_url=self.config.ollama_base_url,
-                model=self.config.ollama_model,
-                timeout_seconds=self.config.llm_timeout_seconds,
-                max_retries=self.config.llm_max_retries,
-                retry_backoff_seconds=self.config.llm_retry_backoff_seconds,
-                allow_remote=self.config.allow_remote_ollama,
-            )
-
-        raise ValueError(f"Invalid extractor backend '{self.config.extractor_backend}'. Use 'fake' or 'ollama'.")
+    def _categorization_context(self) -> CategorizationContext:
+        """What an AI backend may choose from. Project names of private entries are left out."""
+        return CategorizationContext(
+            areas=self.areas.list(),
+            projects=self.entries_repo.known_projects(),
+            today=datetime.now(ZoneInfo(self.config.local_timezone)).date(),
+        )
 
     def add_entry(
         self,
@@ -212,9 +205,7 @@ class PIEApp:
                     raw_entry_id=raw.id,
                     action=AuditAction.EXTRACTION_COMPLETED,
                     actor="system",
-                    method=self._extractor_method(),
-                    model_name=self._extractor_model_name(),
-                    prompt_version=self._extractor_prompt_version(),
+                    **self.extraction.provenance().model_dump(),
                     status=AuditStatus.ERROR,
                     error_message=self._summarize_error(exc, raw_text=raw.content),
                 )
@@ -231,6 +222,7 @@ class PIEApp:
             "summary": structured.summary,
             "confidence": structured.confidence,
             "validation_status": structured.validation_status.value,
+            "doubts": entry_doubts(structured.structured_json),
             "note_path": str(self.config.notes_dir / f"{structured.id}.md"),
             "status": "ok",
         }
@@ -251,7 +243,7 @@ class PIEApp:
         self._ensure_not_structured(raw)  # cheap check, before paying for the extraction
         # 2. Extract structured data
         try:
-            extraction = self.extraction.extract(text)
+            extraction = self.extraction.extract(text, private=is_private(raw.metadata_json))
         except Exception as exc:
             if record_failure:
                 self._record_extraction_failure(raw, exc)
@@ -266,6 +258,8 @@ class PIEApp:
             tags=tags,
         )
 
+        answered_by = extraction.provenance or self.extraction.provenance()
+
         structured = None
         try:
             with self.db.transaction():
@@ -277,9 +271,7 @@ class PIEApp:
                         raw_entry_id=raw.id,
                         action=AuditAction.EXTRACTION_COMPLETED,
                         actor="system",
-                        method=self._extractor_method(),
-                        model_name=self._extractor_model_name(),
-                        prompt_version=self._extractor_prompt_version(),
+                        **answered_by.model_dump(),
                         status=AuditStatus.SUCCESS,
                     )
                 )
@@ -297,8 +289,8 @@ class PIEApp:
                     )
                 )
 
-                # 4. Handle low confidence
-                if extraction.confidence < LOW_CONFIDENCE_THRESHOLD and not auto_approve:
+                # 4. Low confidence or doubts: a person decides
+                if extraction.needs_review and not auto_approve:
                     self.entries_repo.update_raw_entry_status(
                         raw.id,
                         EntryStatus.NEEDS_REVIEW.value,
@@ -310,7 +302,11 @@ class PIEApp:
                             action=AuditAction.LOW_CONFIDENCE,
                             actor="system",
                             status=AuditStatus.WARNING,
-                            error_message=f"Confidence {extraction.confidence:.2f} below threshold {LOW_CONFIDENCE_THRESHOLD}",
+                            error_message=(
+                                f"Confidence {extraction.confidence:.2f} below threshold {LOW_CONFIDENCE_THRESHOLD}"
+                                if extraction.confidence < LOW_CONFIDENCE_THRESHOLD
+                                else f"Doubts: {', '.join(extraction.doubts)}"
+                            ),
                         )
                     )
                 else:
@@ -990,25 +986,6 @@ class PIEApp:
             "dry_run": dry_run,
         }
 
-    def _extractor_method(self) -> str:
-        """Return a short audit method for the configured extractor."""
-        if self.config.extractor_backend == "ollama":
-            return "ollama"
-        return "fake_extractor"
-
-    def _extractor_model_name(self) -> str:
-        """Return the audit model name for the configured extractor."""
-        if self.config.extractor_backend == "ollama":
-            return self.config.ollama_model
-        return "FakeExtractor"
-
-    def _extractor_prompt_version(self) -> str | None:
-        """Return the prompt version for prompt-backed extractors."""
-        prompt_version = getattr(self.extractor, "prompt_version", None)
-        if isinstance(prompt_version, str) and prompt_version:
-            return prompt_version
-        return None
-
     @staticmethod
     def _format_review_entry(row: dict) -> dict:
         """Convert a review query row into CLI-friendly data."""
@@ -1086,55 +1063,56 @@ def check_extractor_backend(
     http_client: OllamaClient | None = None,
     deep: bool = False,
 ) -> dict:
-    """Check the configured extractor backend without creating database entries."""
-    if config.extractor_backend == "fake":
-        return {
-            "ok": True,
-            "backend": "fake",
-            "message": "FakeExtractor is available.",
-            "model_name": "FakeExtractor",
-            "prompt_version": None,
-            "warnings": [],
-        }
+    """Check the configured extractor backend(s) without creating database entries."""
+    checks = [_check_backend(name, config, http_client, deep) for name in config.extractor_backends]
+    if len(checks) == 1:
+        return checks[0]
+    return {
+        "ok": bool(checks) and all(check["ok"] for check in checks),
+        "backend": config.extractor_backend,
+        "message": " | ".join(f"{check['backend']}: {check['message']}" for check in checks) or "No extractor backend.",
+        "model_name": ", ".join(check["model_name"] or "-" for check in checks) or None,
+        "prompt_version": next((check["prompt_version"] for check in checks if check["prompt_version"]), None),
+        "warnings": [warning for check in checks for warning in check["warnings"]],
+    }
 
-    if config.extractor_backend == "ollama":
-        from personal_intelligence_engine.app.adapters.local_llm_extractor import LocalLLMExtractor
 
-        try:
-            extractor = LocalLLMExtractor(
-                base_url=config.ollama_base_url,
-                model=config.ollama_model,
-                timeout_seconds=config.llm_timeout_seconds,
-                max_retries=config.llm_max_retries,
-                retry_backoff_seconds=config.llm_retry_backoff_seconds,
-                http_client=http_client,
-                allow_remote=config.allow_remote_ollama,
-            )
-        except ValueError as exc:
-            return {
-                "ok": False,
-                "backend": "ollama",
-                "message": str(exc),
-                "model_name": config.ollama_model or None,
-                "prompt_version": None,
-                "warnings": [],
-            }
-
+def _check_backend(name: str, config: Config, http_client: OllamaClient | None, deep: bool) -> dict:
+    result = {"ok": False, "backend": name, "model_name": None, "prompt_version": None, "warnings": []}
+    if name == "fake":
+        return {**result, "ok": True, "message": "FakeExtractor is available.", "model_name": "FakeExtractor"}
+    try:
+        extractor = build_backend(name, config, lambda: CategorizationContext(areas=[]))
+    except ValueError as exc:
+        model = config.ollama_model or None if name == "ollama" else None
+        return {**result, "message": str(exc), "model_name": model}
+    if name == "ollama":
+        if http_client is not None:
+            extractor.http_client = http_client
         health = extractor.deep_health_check() if deep else extractor.health_check()
         return {
+            **result,
             "ok": health.ok,
-            "backend": "ollama",
             "message": health.message,
             "model_name": health.model_name,
             "prompt_version": health.prompt_version,
             "warnings": health.warnings,
         }
 
+    ok, message = extractor.health_check()
+    if ok and deep:
+        try:
+            extractor.extract(_SYNTHETIC_TEXT)
+            message += " Test extraction succeeded."
+        except ExtractorError as exc:
+            ok, message = False, f"Test extraction failed: {exc}"
     return {
-        "ok": False,
-        "backend": config.extractor_backend,
-        "message": f"Invalid extractor backend '{config.extractor_backend}'. Use 'fake' or 'ollama'.",
-        "model_name": None,
-        "prompt_version": None,
-        "warnings": [],
+        **result,
+        "ok": ok,
+        "message": message,
+        "model_name": extractor.model_name,
+        "prompt_version": extractor.prompt_version,
     }
+
+
+_SYNTHETIC_TEXT = "Decidi usar SQLite para o projeto PIE."

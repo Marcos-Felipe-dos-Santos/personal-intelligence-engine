@@ -46,6 +46,13 @@ def entry_areas(structured_json: str | None) -> list[str]:
     return [str(area) for area in stored][:MAX_AREAS] if isinstance(stored, list) else []
 
 
+def entry_doubts(structured_json: str | None) -> list[str]:
+    """What the AI was unsure about when it categorized a stored entry."""
+    extra = payload_of(structured_json).get("extra")
+    stored = extra.get("doubts") if isinstance(extra, dict) else None
+    return [str(doubt) for doubt in stored] if isinstance(stored, list) else []
+
+
 def entry_tags(structured_json: str | None) -> list[str]:
     """Tags of a stored entry."""
     stored = payload_of(structured_json).get("tags")

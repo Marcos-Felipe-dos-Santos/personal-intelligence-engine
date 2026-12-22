@@ -6,10 +6,7 @@ from personal_intelligence_engine.app.domain.schemas import (
     ExtractionResult,
     StructuredEntry,
 )
-from personal_intelligence_engine.app.domain.types import (
-    LOW_CONFIDENCE_THRESHOLD,
-    ValidationStatus,
-)
+from personal_intelligence_engine.app.domain.types import ValidationStatus
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 
 
@@ -26,7 +23,7 @@ class ValidationService:
     ) -> StructuredEntry:
         """Validate an extraction result and save as structured entry.
 
-        If confidence is below the threshold, marks as needs_review.
+        If confidence is low or the extractor had doubts, marks as needs_review.
 
         Args:
             raw_entry_id: ID of the source raw entry.
@@ -36,7 +33,7 @@ class ValidationService:
             The persisted StructuredEntry.
         """
         validation_status = ValidationStatus.VALID
-        if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
+        if extraction.needs_review:
             validation_status = ValidationStatus.NEEDS_REVIEW
 
         structured = StructuredEntry(

@@ -9,12 +9,15 @@ human edited (revisions with ``actor='user'``) or a human review decision.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 from personal_intelligence_engine.app.domain.types import EntryType
 
 OVERRIDES_KEY = "overrides"
+PRIVATE_KEY = "private"
+_PRIVATE_PREFIX = re.compile(r"\s*privad[oa]\s*:", re.IGNORECASE)
 HUMAN_EDITABLE_FIELDS = ("entry_type", "types", "areas", "project", "summary", "tags")
 
 # Reasons reported when reprocessing keeps a value instead of the extractor output.
@@ -22,6 +25,39 @@ ADD_OVERRIDE = "add_override"
 HUMAN_EDIT = "human_edit"
 HUMAN_REVIEW = "human_review"
 LEGACY_ENTRY = "legacy_entry"
+
+
+def is_private_text(text: str) -> bool:
+    """Whether the person asked, with a leading "privado:", to keep this away from remote AIs."""
+    return _PRIVATE_PREFIX.match(text) is not None
+
+
+def mark_private(metadata_json: str) -> str:
+    """Record in raw_entries.metadata_json that the entry is private; it holds for every later run."""
+    return json.dumps({**json.loads(metadata_json), PRIVATE_KEY: True}, ensure_ascii=False)
+
+
+def is_private(metadata_json: str | None) -> bool:
+    if not metadata_json:
+        return False
+    try:
+        data = json.loads(metadata_json)
+    except json.JSONDecodeError:
+        return True  # unreadable: the safe answer
+    return isinstance(data, dict) and bool(data.get(PRIVATE_KEY))
+
+
+def resolve_doubts(extraction: ExtractionResult, chosen: set[str]) -> ExtractionResult:
+    """Drop the doubts about fields a person chose ("project", "areas", "types")."""
+    settled = {doubt for field, doubt in _DOUBT_OF.items() if field in chosen}
+    left = [doubt for doubt in extraction.doubts if doubt not in settled]
+    if left == extraction.doubts:
+        return extraction
+    extra = {key: value for key, value in extraction.extra.items() if key != "doubts"}
+    return extraction.model_copy(update={"extra": {**extra, "doubts": left} if left else extra})
+
+
+_DOUBT_OF = {"project": "new_project", "areas": "no_area", "types": "invalid_type"}
 
 
 def encode_overrides(
@@ -100,4 +136,5 @@ def apply_overrides(
         updates["tags"] = merge_tags(list(extraction.tags), list(tags))
     if not updates:
         return extraction
-    return extraction.model_copy(update=updates)
+    chosen = {field for field, value in (("project", project), ("types", types), ("areas", areas)) if value}
+    return resolve_doubts(extraction.model_copy(update=updates), chosen)

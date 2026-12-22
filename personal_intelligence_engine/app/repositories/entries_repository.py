@@ -46,8 +46,32 @@ def _fts_match_source(row: dict, terms: list[str]) -> str:
 class EntriesRepository:
     """Persistence operations for entries."""
 
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, *, include_private: bool = True) -> None:
         self._db = db
+        # False for readers that hand entries to a remote AI (the MCP diary server).
+        self.include_private = include_private
+
+    def _visible(self, raw_id_column: str) -> list[str]:
+        """Extra WHERE clauses that hide private entries from this repository's readers."""
+        if self.include_private:
+            return []
+        return [
+            f"{raw_id_column} NOT IN (SELECT id FROM raw_entries WHERE json_extract(metadata_json, '$.private') = 1)"
+        ]
+
+    def known_projects(self, limit: int = 40) -> list[str]:
+        """Names of the most used projects, never counting private entries."""
+        rows = self._db.fetchall(
+            """
+            SELECT s.project, COUNT(*) AS n
+            FROM structured_entries s JOIN raw_entries r ON r.id = s.raw_entry_id
+            WHERE s.project IS NOT NULL AND s.deleted_at IS NULL
+              AND coalesce(json_extract(r.metadata_json, '$.private'), 0) = 0
+            GROUP BY s.project ORDER BY n DESC, s.project LIMIT ?;
+            """,
+            (limit,),
+        )
+        return [row["project"] for row in rows]
 
     # --- Raw Entries ---
 
@@ -156,7 +180,7 @@ class EntriesRepository:
     def get_structured_entries_by_date(self, date_str: str) -> list[StructuredEntry]:
         """Fetch all non-deleted structured entries created on a given date (YYYY-MM-DD)."""
         rows = self._db.fetchall(
-            "SELECT * FROM structured_entries WHERE created_at LIKE ? AND deleted_at IS NULL ORDER BY created_at;",
+            f"SELECT * FROM structured_entries WHERE created_at LIKE ? AND {' AND '.join(['deleted_at IS NULL', *self._visible('raw_entry_id')])} ORDER BY created_at;",
             (f"{date_str}%",),
         )
         return [StructuredEntry(**dict(row)) for row in rows]
@@ -321,7 +345,7 @@ class EntriesRepository:
     def get_entry_detail(self, structured_entry_id: str) -> dict | None:
         """Fetch full detail for one structured entry."""
         row = self._db.fetchone(
-            """
+            f"""
             SELECT
                 s.id              AS structured_entry_id,
                 s.raw_entry_id    AS raw_entry_id,
@@ -337,7 +361,7 @@ class EntriesRepository:
                 r.metadata_json   AS raw_metadata_json
             FROM structured_entries s
             JOIN raw_entries r ON r.id = s.raw_entry_id
-            WHERE s.id = ?
+            WHERE {' AND '.join(['s.id = ?', *self._visible('s.raw_entry_id')])}
               AND s.deleted_at IS NULL
               AND r.deleted_at IS NULL;
             """,
@@ -384,11 +408,10 @@ class EntriesRepository:
             row["match"] = match
         return rows
 
-    @staticmethod
     def _filters(
-        entry_type: str | None, project: str | None, area: str | None, validation_status: str | None
+        self, entry_type: str | None, project: str | None, area: str | None, validation_status: str | None
     ) -> tuple[list[str], list[str]]:
-        clauses = ["s.deleted_at IS NULL", "r.deleted_at IS NULL"]
+        clauses = ["s.deleted_at IS NULL", "r.deleted_at IS NULL", *self._visible("s.raw_entry_id")]
         params: list[str] = []
         if entry_type is not None:
             # The column has the main type; the others are in the payload.
@@ -575,7 +598,7 @@ class EntriesRepository:
     def get_structured_entries_by_project(self, project: str) -> list[StructuredEntry]:
         """Fetch all non-deleted structured entries for a specific project."""
         rows = self._db.fetchall(
-            "SELECT * FROM structured_entries WHERE project = ? AND deleted_at IS NULL ORDER BY created_at DESC;",
+            f"SELECT * FROM structured_entries WHERE project = ? AND {' AND '.join(['deleted_at IS NULL', *self._visible('raw_entry_id')])} ORDER BY created_at DESC;",
             (project,),
         )
         return [StructuredEntry(**dict(row)) for row in rows]

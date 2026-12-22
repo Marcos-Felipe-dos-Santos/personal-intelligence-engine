@@ -36,6 +36,10 @@ class FakeExtractor:
         - Fallback → 0.30 (clearly uncertain, triggers needs_review)
     """
 
+    method = "fake_extractor"
+    model_name = "FakeExtractor"
+    remote = False
+
     # Ordered list of (pattern, entry_type, confidence)
     _RULES: list[tuple[str, EntryType, float]] = [
         (r"\b(?:decidi|decided)\b", EntryType.DECISION, 0.60),

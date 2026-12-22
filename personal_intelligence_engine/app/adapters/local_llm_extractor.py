@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 
 PROMPT_VERSION = "extraction_prompt_v1"
@@ -25,7 +26,7 @@ Do not invent data. Use null when the text provides no evidence.
 """
 
 
-class LocalLLMExtractorError(ValueError):
+class LocalLLMExtractorError(ExtractorError):
     """Raised when optional local LLM extraction fails in a controlled way."""
 
 
@@ -179,6 +180,8 @@ class UrllibOllamaClient:
 class LocalLLMExtractor:
     """Extractor adapter for optional local LLM extraction via Ollama."""
 
+    method = "ollama"
+
     def __init__(
         self,
         *,
@@ -193,7 +196,10 @@ class LocalLLMExtractor:
         allow_remote: bool = False,
     ) -> None:
         self.base_url = self._validate_base_url(base_url, allow_remote=allow_remote)
+        # PIE_ALLOW_REMOTE_OLLAMA can point to another machine: then the text leaves this one.
+        self.remote = (urllib.parse.urlparse(self.base_url).hostname or "").lower() not in self._LOCAL_HOSTNAMES
         self.model = model.strip()
+        self.model_name = self.model
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds

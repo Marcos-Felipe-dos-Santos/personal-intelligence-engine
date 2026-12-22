@@ -144,7 +144,7 @@ def test_batch_counts_committed_changes_when_projection_fails(app, monkeypatch):
 def test_failed_input_can_be_recovered_without_duplicate_or_raw_edits(app, monkeypatch):
     text = "Decidi preservar esta entrada sintetica"
     with monkeypatch.context() as scoped:
-        def fail_extraction(content):
+        def fail_extraction(content, **kwargs):
             raise ValueError("Synthetic unavailable extractor")
 
         scoped.setattr(app.extraction, "extract", fail_extraction)
