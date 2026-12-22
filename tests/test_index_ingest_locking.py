@@ -87,3 +87,24 @@ def test_new_files_are_not_all_kept_in_memory(db, tmp_path, monkeypatch):
 
     assert stats.added == 12
     assert peak < 4 * size
+
+
+def test_new_file_removed_during_the_run_does_not_stop_it(db, tmp_path, monkeypatch):
+    from personal_intelligence_engine.index import ingest
+
+    root = tmp_path / "docs"
+    root.mkdir()
+    (root / "a.md").write_text("# A\n\nPrimeiro.\n", encoding="utf-8")
+    (root / "b.md").write_text("# B\n\nSegundo.\n", encoding="utf-8")
+    real_parse = ingest._parse_bytes
+
+    def parse(data, scanned):
+        (root / "b.md").unlink(missing_ok=True)
+        return real_parse(data, scanned)
+
+    monkeypatch.setattr(ingest, "_parse_bytes", parse)
+
+    stats = _ingest(db, root)
+
+    assert (stats.added, stats.deferred) == (1, 1)
+    assert [row["rel_path"] for row in db.fetchall("SELECT rel_path FROM documents;")] == ["a.md"]
