@@ -31,7 +31,7 @@ The CI badge shows the current state; this table is a dated snapshot. Follow the
 ## What already exists
 
 - **Curated journal:** `pie add` → extraction (keywords by default; optional Claude Haiku or a local model, in a chain) → Pydantic validation → SQLite → Markdown note. The original text (`raw_entries.content`) is immutable.
-- **Telegram bot:** messages become diary entries, saved before anything else and categorized by a durable queue; it answers a single person and opens no port.
+- **Telegram bot:** messages become diary entries, saved before anything else and categorized by a durable queue; buttons correct type, area and project, or delete with undo. It answers a single person and opens no port.
 - **Types and life areas:** each entry has up to three types and three areas, from a list the user edits with `pie areas`; filters and reports see all of them.
 - **Human review:** approve, reject and edit with revision history; reprocessing never overwrites edits, review decisions or `pie add` overrides.
 - **Reports:** daily, weekly, per project, decisions and tasks.

@@ -7,8 +7,9 @@ from datetime import datetime
 
 from personal_intelligence_engine.app.main import PIEApp
 from personal_intelligence_engine.app.repositories.captures_repository import FAILED, QUEUED
-from personal_intelligence_engine.telegram_bot import texts
-from personal_intelligence_engine.telegram_bot.api import TelegramAPI, TelegramError
+from personal_intelligence_engine.telegram_bot import keyboards, texts
+from personal_intelligence_engine.telegram_bot.api import Keyboard, TelegramAPI, TelegramError
+from personal_intelligence_engine.telegram_bot.corrections import area_names
 from personal_intelligence_engine.telegram_bot.receiver import CHANNEL
 
 logger = logging.getLogger(__name__)
@@ -49,19 +50,18 @@ class Worker:
         if capture["state"] == FAILED or entry is None:
             self._show(capture, texts.FAILED)
         else:
-            areas = {area["id"]: area["name"] for area in self._app.areas.list(include_archived=True)}
-            self._show(capture, texts.filed(entry, areas))
+            self._show(capture, texts.filed(entry, area_names(self._app)), keyboards.entry(entry))
         self._app.captures_repo.set_reply(capture["raw_entry_id"], "answered", True)
 
-    def _show(self, capture: dict, text: str) -> None:
+    def _show(self, capture: dict, text: str, keyboard: Keyboard | None = None) -> None:
         """Turn the "saved" message into this text, or send a new one if it cannot be edited."""
         reply = capture["reply"]
         if reply.get("answer_id") is not None:
             try:
-                self._api.edit_message(reply["chat_id"], reply["answer_id"], text)
+                self._api.edit_message(reply["chat_id"], reply["answer_id"], text, keyboard=keyboard)
                 return
             except TelegramError as exc:
                 if exc.code != 400:  # 400: the message is gone or too old
                     raise
-        answer_id = self._api.send_message(reply["chat_id"], text, reply_to=reply["message_id"])
+        answer_id = self._api.send_message(reply["chat_id"], text, reply_to=reply["message_id"], keyboard=keyboard)
         self._app.captures_repo.set_reply(capture["raw_entry_id"], "answer_id", answer_id)

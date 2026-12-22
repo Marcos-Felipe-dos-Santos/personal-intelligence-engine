@@ -6,8 +6,6 @@ from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 from tests.fake_telegram import ME, STRANGER, FakeTelegram
 
-pytestmark = pytest.mark.xfail(strict=True, reason="the bot has no buttons nor lookups")
-
 
 class Stub:
     def __init__(self, **answer):

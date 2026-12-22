@@ -69,6 +69,8 @@ PIE_EXTRACTOR_BACKEND=claude,local
 
 - Ele pergunta ao Telegram se há mensagens (long polling), então nenhuma porta é aberta. Só responde ao seu id, na sua conversa privada; qualquer outra pessoa é ignorada, sem resposta.
 - A mensagem é salva antes de ser confirmada ao Telegram, então uma queda não perde nem repete nada. A categorização roda em outra thread; se a IA estiver fora, o bot avisa e arquiva depois.
+- Cada entrada arquivada vem com botões: **Tipo** e **Área** (várias escolhas, salvas juntas com "Pronto"), **Projeto**, **Apagar** (com "Desfazer") e, quando a IA ficou em dúvida, **Está certo**. Correções contam como edição humana, então o reprocessamento as mantém, e tiram a entrada da revisão.
+- `/hoje`, `/buscar palavras` e `/pendentes` consultam as entradas. As privadas só são contadas.
 - Áudio, foto e edição não são guardados, e o bot avisa.
 - As mensagens passam pelos servidores do Telegram, inclusive as que começam com `privado:`, e conversas com bots não têm criptografia de ponta a ponta. Nunca mande senhas. O Telegram descarta mensagens que esperam o bot por mais de 24 horas.
 

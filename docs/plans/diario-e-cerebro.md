@@ -59,7 +59,7 @@ PRs empilhados, feitos em sequência. A coluna de estado é atualizada em cada P
 | 7 | `feat(extraction): add Claude Haiku backend, fallback chain and private entries` | G | pronto |
 | 8 | `feat(extraction): add local OpenAI-compatible backend` | M | pronto (medição de modelos pendente) |
 | 9 | `feat(bot): capture Telegram messages into the diary` | G | pronto |
-| 10 | `feat(bot): correct, delete and look up entries from the chat` | M | a fazer |
+| 10 | `feat(bot): correct, delete and look up entries from the chat` | M | pronto |
 | 11 | `deploy: run the bot on the homelab and index project docs` | M | a fazer |
 
 ### PR 1. Documentação
