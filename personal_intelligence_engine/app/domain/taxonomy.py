@@ -15,6 +15,7 @@ from personal_intelligence_engine.app.domain.types import EntryType
 
 MAX_TYPES = 3
 MAX_AREAS = 3
+MAX_PROJECT_CHARS = 80
 
 
 def payload_of(structured_json: str | None) -> dict[str, Any]:

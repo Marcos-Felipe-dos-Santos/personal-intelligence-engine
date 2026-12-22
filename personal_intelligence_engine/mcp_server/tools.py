@@ -2,8 +2,8 @@
 
 Reads use read-only connections (`storage.sqlite.connect_readonly`): a missing
 database is reported, never created. Writes are limited to the access log (one
-row per call, success or error) and, for `report`, the same file, `reports`
-row and audit entry that `pie report` writes (through ReportService and
+row per call, success or error) and, for `report`, a file without private
+entries plus the `reports` row and audit entry of `pie report` (through ReportService and
 AuditService on the writer connection; PIEApp is never built here).
 
 The audit is fail-closed: if the access row cannot be written, the result is
@@ -363,8 +363,8 @@ class PIETools:
                 raise ToolInputError(f"a {kind} report needs date (YYYY-MM-DD)")
             if kind == "project" and not project:
                 raise ToolInputError("a project report needs project")
-            # Same file, reports row and report_generated audit as 'pie report', without
-            # building PIEApp (its constructor migrates and builds the extractor).
+            # Like 'pie report' (reports row, report_generated audit), in a file of its own because
+            # private entries are left out; without PIEApp, whose constructor migrates.
             writer = self._writer
             assert writer is not None
             service = ReportService(

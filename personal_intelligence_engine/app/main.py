@@ -271,23 +271,13 @@ class PIEApp:
             tags=tags,
         )
 
-        answered_by = extraction.provenance or self.extraction.provenance()
-
         structured = None
         try:
             with self.db.transaction():
                 # Again under the write lock: another worker may have finished meanwhile.
                 self._ensure_not_structured(raw)
                 # Audit: extraction completed
-                self.audit.log(
-                    AuditLogCreate(
-                        raw_entry_id=raw.id,
-                        action=AuditAction.EXTRACTION_COMPLETED,
-                        actor="system",
-                        **answered_by.model_dump(),
-                        status=AuditStatus.SUCCESS,
-                    )
-                )
+                self.audit.log_extraction(raw.id, extraction)
 
                 # 3. Validate and save structured entry
                 structured = self.validation.validate_and_save(raw.id, extraction)

@@ -97,6 +97,8 @@ class QueueService:
                 raise ValueError(f"Entry '{raw_entry_id}' is being processed right now; try again in a few minutes.")
             else:
                 lease = self._lease(raw_entry_id, now)
+        # A failed try by hand must not take the item from the worker.
+        before = FAILED if item is not None and item["state"] == FAILED else QUEUED
         if lease is None:
             return work()
         try:
@@ -104,7 +106,7 @@ class QueueService:
         except Exception as exc:
             error = self._summarize_error(exc, lease.raw.content)
             self._captures.release(
-                raw_entry_id, lease.lease_id, state=FAILED, error=error, next_attempt_at=now, now=datetime.now(UTC)
+                raw_entry_id, lease.lease_id, state=before, error=error, next_attempt_at=now + RETRY_DELAYS[0], now=datetime.now(UTC)
             )
             raise
         self._captures.finish(raw_entry_id, datetime.now(UTC))

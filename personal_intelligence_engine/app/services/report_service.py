@@ -31,6 +31,12 @@ class ReportService:
         self._reports_dir = reports_dir
         self._local_timezone = ZoneInfo(local_timezone)
 
+    def _path(self, filename: str) -> Path:
+        """Where a report goes; one without private entries never replaces the full one."""
+        if not self._entries_repo.include_private:
+            filename = f"{filename.removesuffix('.md')}_without_private.md"
+        return self._reports_dir / filename
+
     def _write(self, filepath: Path, content: str) -> None:
         if not self._entries_repo.include_private:
             content = f"{content.rstrip()}\n\n> Private entries are not included in this report.\n"
@@ -60,7 +66,7 @@ class ReportService:
 
         # Write report file
         filename = f"daily_{date_str}.md"
-        filepath = self._reports_dir / filename
+        filepath = self._path(filename)
         self._write(filepath, md_content)
 
         # Create report record
@@ -229,7 +235,7 @@ class ReportService:
         md_content = self._render_weekly_report(monday_str, sunday_str, entries)
 
         filename = f"weekly_{monday_str}_to_{sunday_str}.md"
-        filepath = self._reports_dir / filename
+        filepath = self._path(filename)
         self._write(filepath, md_content)
 
         summary = self._build_summary(entries)
@@ -359,7 +365,7 @@ class ReportService:
 
         sanitized_project = self._sanitize_filename(project)
         filename = f"project_{sanitized_project}.md"
-        filepath = self._reports_dir / filename
+        filepath = self._path(filename)
         self._write(filepath, md_content)
 
         # Create report record
@@ -502,7 +508,7 @@ class ReportService:
         # tasks_pending.md uses no _all suffix — intentional asymmetry kept for brevity.
         filename = f"decisions_{self._sanitize_filename(project)}.md" if project else "decisions_all.md"
 
-        filepath = self._reports_dir / filename
+        filepath = self._path(filename)
         self._write(filepath, md_content)
 
         today_str = datetime.now(self._local_timezone).date().isoformat()
@@ -568,7 +574,7 @@ class ReportService:
 
         filename = f"tasks_pending_{self._sanitize_filename(project)}.md" if project else "tasks_pending.md"
 
-        filepath = self._reports_dir / filename
+        filepath = self._path(filename)
         self._write(filepath, md_content)
 
         today_str = datetime.now(self._local_timezone).date().isoformat()

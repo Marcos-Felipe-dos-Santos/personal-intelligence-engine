@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from personal_intelligence_engine.app.domain.taxonomy import MAX_AREAS, MAX_TYPES
+from personal_intelligence_engine.app.domain.taxonomy import MAX_AREAS, MAX_PROJECT_CHARS, MAX_TYPES
 from personal_intelligence_engine.app.domain.types import EntryType
 from personal_intelligence_engine.app.main import PIEApp
 from personal_intelligence_engine.telegram_bot import keyboards, texts
@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 CHANNEL = "telegram"
 _MAX_PROJECTS = 8
-_MAX_PROJECT_CHARS = 80
 
 
 class Corrections:
@@ -56,13 +55,14 @@ class Corrections:
         if not str(question.get("text", "")).startswith(texts.ASK_PROJECT):
             return False
         chat_id = message["chat"]["id"]
-        raw_entry_id, entry_message = self._prompts.pop(question["message_id"], ("", 0))
-        name = " ".join(message["text"].split())[:_MAX_PROJECT_CHARS]
+        raw_entry_id, entry_message = self._prompts.get(question["message_id"], ("", 0))
+        name = " ".join(message["text"].split())[:MAX_PROJECT_CHARS]
         entry = self._app.entry_for_raw(raw_entry_id) if raw_entry_id else None
         if entry is None or entry["deleted"]:
             self._edit(chat_id, question["message_id"], texts.ASK_AGAIN, [])
             return True
         self._save(entry, project=name)
+        del self._prompts[question["message_id"]]  # only now: a busy database repeats the update
         for message_id in (entry_message, question["message_id"]):
             self._show_entry(entry["entry_id"], chat_id, message_id)
         return True

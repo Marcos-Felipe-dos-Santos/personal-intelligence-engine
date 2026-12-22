@@ -1,8 +1,10 @@
 """Categorize entries with Claude, through the `claude` command and the user's own subscription.
 
 Each entry is one `claude -p` call with no tools, no MCP servers, no settings
-and no saved session, in an empty folder. The text goes through stdin, because
-arguments are visible to other users in the process list.
+and no saved session, in an empty folder. The text goes through
+stdin and the prompt, which names projects, through a file only this user can
+read, because arguments are visible to other users in the process list. The
+answer schema is still an argument: it lists the ids of the areas.
 """
 
 from __future__ import annotations
@@ -73,7 +75,6 @@ class ClaudeExtractor:
             "--model", self.model_name,
             "--output-format", "json",
             "--json-schema", schema,
-            "--system-prompt", prompt,
             "--tools", "",
             "--strict-mcp-config",
             "--setting-sources", "",
@@ -81,13 +82,17 @@ class ClaudeExtractor:
             "--no-session-persistence",
         ]  # fmt: skip
         env = {key: value for key, value in os.environ.items() if key.upper() in _ENV_ALLOWED}
-        with tempfile.TemporaryDirectory(prefix="pie-claude-") as empty:
+        with tempfile.TemporaryDirectory(prefix="pie-claude-") as folder:  # 0700
+            prompt_file = Path(folder) / "prompt.md"
+            prompt_file.write_text(prompt, encoding="utf-8")
+            empty = Path(folder) / "empty"
+            empty.mkdir()
             try:
                 done = subprocess.run(
-                    arguments,
+                    [*arguments, "--system-prompt-file", str(prompt_file)],
                     input=content.encode("utf-8"),
                     capture_output=True,
-                    cwd=Path(empty),
+                    cwd=empty,
                     env=env,
                     timeout=self._timeout_seconds,
                     check=False,

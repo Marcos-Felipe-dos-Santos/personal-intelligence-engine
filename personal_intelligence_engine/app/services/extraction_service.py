@@ -6,7 +6,7 @@ from typing import Protocol
 
 from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
 from personal_intelligence_engine.app.domain.errors import ExtractorError
-from personal_intelligence_engine.app.domain.schemas import ExtractionResult, Provenance
+from personal_intelligence_engine.app.domain.schemas import ExtractionResult, FailedAttempt, Provenance
 from personal_intelligence_engine.app.domain.taxonomy import MAX_AREAS
 from personal_intelligence_engine.app.services.areas_service import AreasService
 from personal_intelligence_engine.app.services.curation import is_private_text
@@ -33,6 +33,13 @@ def provenance_of(extractor: Extractor) -> Provenance:
     )
 
 
+def is_remote(extractor: Extractor) -> bool:
+    """Whether the text leaves this machine; an extractor that does not say is treated as remote."""
+    if isinstance(extractor, ExtractorChain):
+        return any(is_remote(backend) for backend in extractor.extractors)
+    return bool(getattr(extractor, "remote", True))
+
+
 class ExtractorChain:
     """Tries each extractor in order until one answers."""
 
@@ -42,15 +49,24 @@ class ExtractorChain:
 
     def extract(self, content: str) -> ExtractionResult:
         failures: list[ExtractorError] = []
+        attempts: list[FailedAttempt] = []
+        left_machine = False
         for extractor in self.extractors:
+            left_machine = left_machine or is_remote(extractor)
             try:
                 result = extractor.extract(content)
             except ExtractorError as exc:
                 failures.append(exc)
+                error = " ".join(str(exc).replace(content, "[redacted input]").split())[:240]
+                attempts.append(FailedAttempt(provenance=provenance_of(extractor), error=error))
                 continue
-            if result.provenance is None:
-                result = result.model_copy(update={"provenance": provenance_of(extractor)})
-            return result
+            return result.model_copy(
+                update={
+                    "provenance": result.provenance or provenance_of(extractor),
+                    "failed_attempts": attempts,
+                    "left_machine": left_machine,
+                }
+            )
         raise ExtractorError(" | ".join(str(exc) for exc in failures)) from failures[-1]
 
 
@@ -75,8 +91,13 @@ class ExtractionService:
         if private or is_private_text(content):
             extractor = self._local_only(extractor)
         result = extractor.extract(content)
-        if result.provenance is None:
-            result = result.model_copy(update={"provenance": provenance_of(extractor)})
+        if not isinstance(extractor, ExtractorChain):
+            result = result.model_copy(
+                update={
+                    "provenance": result.provenance or provenance_of(extractor),
+                    "left_machine": is_remote(extractor),
+                }
+            )
         if self._areas is None or not result.areas:
             return result
         # The AI picks from the user's list; anything else is dropped, but not silently.
@@ -87,8 +108,7 @@ class ExtractionService:
     @staticmethod
     def _local_only(extractor: Extractor) -> Extractor:
         backends = extractor.extractors if isinstance(extractor, ExtractorChain) else [extractor]
-        # An extractor that does not say where it runs is treated as remote.
-        local = [backend for backend in backends if not getattr(backend, "remote", True)]
+        local = [backend for backend in backends if not is_remote(backend)]
         if not local:
             return FakeExtractor()
         return local[0] if len(local) == 1 else ExtractorChain(local)

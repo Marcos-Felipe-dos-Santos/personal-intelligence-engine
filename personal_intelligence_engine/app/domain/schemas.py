@@ -227,6 +227,13 @@ class Provenance(BaseModel):
     prompt_version: str | None = None
 
 
+class FailedAttempt(BaseModel):
+    """A backend of a chain that got the text and did not give a usable answer."""
+
+    provenance: Provenance
+    error: str
+
+
 class ExtractionResult(BaseModel):
     """Output from an extractor (fake or LLM).
 
@@ -244,6 +251,8 @@ class ExtractionResult(BaseModel):
     tags: list[str] = Field(default_factory=list)
     extra: dict[str, Any] = Field(default_factory=dict)
     provenance: Provenance | None = Field(default=None, exclude=True)
+    failed_attempts: list[FailedAttempt] = Field(default_factory=list, exclude=True)
+    left_machine: bool = Field(default=False, exclude=True)  # some backend that got the text is remote
 
     @model_validator(mode="before")
     @classmethod

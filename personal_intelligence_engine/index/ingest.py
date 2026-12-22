@@ -309,6 +309,17 @@ def _upsert_chunks(db, doc_id: int, chunks: list[Chunk]) -> None:
     db.execute("DELETE FROM chunks WHERE document_id = ? AND ordinal >= ?;", (doc_id, len(chunks)))
 
 
+def remove_source(db: SQLiteDatabase, source_id: int) -> int:
+    """Forget a source and everything indexed from it; return how many documents. The files are not touched."""
+    with db.transaction():
+        db.execute("UPDATE documents SET duplicate_of = NULL WHERE source_id = ?;", (source_id,))
+        db.execute("DELETE FROM chunks WHERE document_id IN (SELECT id FROM documents WHERE source_id = ?);", (source_id,))
+        removed = db.execute("DELETE FROM documents WHERE source_id = ?;", (source_id,)).rowcount
+        db.execute("DELETE FROM ingest_runs WHERE source_id = ?;", (source_id,))
+        db.execute("DELETE FROM sources WHERE id = ?;", (source_id,))
+    return removed
+
+
 def _resolve_duplicates(db, root: Path, source_id: int, files: dict[str, ScannedFile]) -> None:
     """Re-point duplicates at a live canonical document, or promote the oldest one."""
     duplicates = db.fetchall(

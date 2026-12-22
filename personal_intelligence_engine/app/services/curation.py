@@ -19,7 +19,7 @@ OVERRIDES_KEY = "overrides"
 PRIVATE_KEY = "private"
 # "privado" as the first word is enough: forgetting the colon must not send the
 # text to a remote AI. "privada" (also a toilet) needs the punctuation.
-_PRIVATE_PREFIX = re.compile(r"\W*(?:privado\b|privada\W*[:,-])", re.IGNORECASE)
+_PRIVATE_PREFIX = re.compile(r"\W*(?:(?:é|eh|e)\s+)?(?:privados?\b|privadas?\W*[:,-])", re.IGNORECASE)
 HUMAN_EDITABLE_FIELDS = ("entry_type", "types", "areas", "project", "summary", "tags")
 
 # Reasons reported when reprocessing keeps a value instead of the extractor output.
@@ -32,6 +32,12 @@ LEGACY_ENTRY = "legacy_entry"
 def is_private_text(text: str) -> bool:
     """Whether the person asked, with a leading "privado:", to keep this away from remote AIs."""
     return _PRIVATE_PREFIX.match(text) is not None
+
+
+def is_only_private_mark(text: str) -> bool:
+    """Whether the text is just "privado:", announcing that the next one is private."""
+    found = _PRIVATE_PREFIX.match(text)
+    return found is not None and not re.search(r"\w", text[found.end() :])
 
 
 def mark_private(metadata_json: str) -> str:

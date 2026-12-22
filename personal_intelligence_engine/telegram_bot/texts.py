@@ -25,6 +25,11 @@ EDITED = (
     "Vi que você editou uma mensagem. O que eu guardei é o texto original, que não muda. "
     "Se a diferença importa, mande como mensagem nova."
 )
+PRIVATE_NEXT = "Certo: a sua próxima mensagem, nos próximos 10 minutos, será privada."
+PRIVATE_IN_TIME = "Marquei como privada: ela não vai para a IA na nuvem. O texto guardado é o original."
+PRIVATE_LATE = (
+    "Marquei como privada daqui em diante, mas a IA já pode ter lido essa mensagem. O texto guardado é o original."
+)
 HELP = (
     "Mande qualquer texto e eu guardo no seu diário, com tipo, área e projeto.\n\n"
     "/hoje: o que entrou hoje\n"

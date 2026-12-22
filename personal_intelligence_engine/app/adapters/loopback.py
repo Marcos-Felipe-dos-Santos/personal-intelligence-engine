@@ -15,6 +15,11 @@ def is_local_url(url: str) -> bool:
     return (urllib.parse.urlparse(url).hostname or "").lower() in LOCAL_HOSTNAMES
 
 
+def is_cloud_model(name: str) -> bool:
+    """Ollama runs models tagged like "x:cloud" or "x:120b-cloud" on its servers, behind the local address."""
+    return name.strip().lower().endswith((":cloud", "-cloud"))
+
+
 def open_url(request: urllib.request.Request, timeout: float) -> Any:
     """Like urlopen, but never through a system proxy for a local address.
 

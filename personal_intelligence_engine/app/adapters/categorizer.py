@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult, Provenance
-from personal_intelligence_engine.app.domain.taxonomy import MAX_AREAS, MAX_TYPES
+from personal_intelligence_engine.app.domain.taxonomy import MAX_AREAS, MAX_PROJECT_CHARS, MAX_TYPES
 from personal_intelligence_engine.app.domain.types import LOW_CONFIDENCE_THRESHOLD, EntryType
 from personal_intelligence_engine.storage.fts import fold
 
@@ -95,6 +95,8 @@ def parse_answer(answer: Any, context: CategorizationContext, provenance: Proven
 
     project = answer.get("project")
     project = " ".join(project.split()) if isinstance(project, str) else ""
+    if len(project) > MAX_PROJECT_CHARS:  # a sentence, not a name
+        project = ""
     same_name = {fold(name): name for name in context.projects}
     if project and fold(project) in same_name:
         project = same_name[fold(project)]

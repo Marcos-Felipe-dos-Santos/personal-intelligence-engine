@@ -13,8 +13,9 @@ import json, os, sys
 from pathlib import Path
 here = Path(__file__).parent
 text = sys.stdin.buffer.read().decode("utf-8")
+prompt = Path(sys.argv[sys.argv.index("--system-prompt-file") + 1]).read_text(encoding="utf-8")
 (here / "call.json").write_text(json.dumps(
-    {"argv": sys.argv[1:], "stdin": text, "env": dict(os.environ), "cwd": os.getcwd(), "files": os.listdir()}
+    {"argv": sys.argv[1:], "prompt": prompt, "stdin": text, "env": dict(os.environ), "cwd": os.getcwd(), "files": os.listdir()}
 ), encoding="utf-8")
 sys.stdout.buffer.write((here / "answer.json").read_bytes())
 sys.exit(int((here / "exit.txt").read_text()))
@@ -146,7 +147,7 @@ def test_chain_falls_back_and_audits_who_answered(make_app, claude):
 
     assert created["entry_type"] == "decision"
     methods = [row["method"] for row in app.db.fetchall("SELECT method FROM audit_logs WHERE action = 'extraction_completed';")]
-    assert methods == ["fake_extractor"]
+    assert methods == ["claude", "fake_extractor"]  # Claude failed, but it got the text
 
 
 def test_unknown_backend_in_a_chain_is_refused(tmp_path):
@@ -203,7 +204,8 @@ def test_private_projects_are_not_named_in_the_prompt(make_app, claude):
     app.add_entry("y", project="Horta")
     app.add_entry("z")
 
-    prompt = " ".join(claude.call["argv"])
+    prompt = claude.call["prompt"]
+    assert not any("Horta" in argument for argument in claude.call["argv"])
     assert "Horta" in prompt
     assert "Terapia" not in prompt
 

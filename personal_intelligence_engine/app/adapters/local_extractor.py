@@ -19,7 +19,7 @@ from personal_intelligence_engine.app.adapters.categorizer import (
     build_prompt,
     parse_answer,
 )
-from personal_intelligence_engine.app.adapters.loopback import is_local_url, open_url
+from personal_intelligence_engine.app.adapters.loopback import is_cloud_model, is_local_url, open_url
 from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult, Provenance
 
@@ -37,6 +37,8 @@ class LocalExtractor:
         url = base_url.strip().rstrip("/")
         if urllib.parse.urlparse(url).scheme not in {"http", "https"} or not is_local_url(url):
             raise ValueError("PIE_LOCAL_BASE_URL must be an http(s) address of this machine, such as http://127.0.0.1:8080.")
+        if is_cloud_model(model):
+            raise ValueError("PIE_LOCAL_MODEL is a cloud model: it would not run on this machine.")
         self._base_url = url
         self.model_name = model or None  # a single-model server ignores the name
         self._timeout_seconds = timeout_seconds

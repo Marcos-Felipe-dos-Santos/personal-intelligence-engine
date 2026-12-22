@@ -24,6 +24,7 @@ Há dois jeitos de rodar. O mais simples é **com a sua própria conta**: pule a
 sudo adduser --system --group --shell /bin/sh --home /home/pie pie
 sudo install -d -o pie -g pie -m 0700 /srv/pie /home/pie/.ssh
 sudo install -d -m 0755 /opt/pie /opt/pie/bin
+sudo apt install git curl gpg time pipx
 sudo git clone https://github.com/<você>/personal-intelligence-engine /opt/pie/src
 sudo chown -R pie:pie /opt/pie
 ```
@@ -37,7 +38,6 @@ O Debian 13 traz Python 3.13, o piso do projeto.
 O `pip install` no Python do sistema é bloqueado no Debian (PEP 668, "externally managed"). Instale o `uv` com o `pipx` do Debian, global em `/usr/local/bin`:
 
 ```sh
-sudo apt install pipx
 sudo pipx install --global uv
 cd /opt/pie/src
 sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv UV_CACHE_DIR=/opt/pie/.cache/uv \
@@ -269,7 +269,7 @@ O Syncthing leva só a documentação do PC para o servidor; código e `.env` ne
 
 4. Acrescente `projetos    /srv/sync/projetos` ao `sources.conf`.
 
-O `pie index ingest` recusa as pastas de notas, relatórios, exportações e backups do PIE: o segundo cérebro fica sempre aberto ao Claude, e o diário não pode entrar nele. Uma cópia dessas notas em outra pasta também é reconhecida e pulada.
+O `pie index ingest` recusa as pastas de notas, relatórios, exportações e backups do PIE: o segundo cérebro fica sempre aberto ao Claude, e o diário não pode entrar nele. Uma cópia dessas notas em outra pasta também é reconhecida e pulada. Para tirar uma fonte do índice, use `pie index remove <nome>`.
 
 ## 9. Atualizar
 
@@ -292,8 +292,8 @@ Faça antes de confiar no uso diário. Os critérios de decisão estão no [plan
 
 | O que | Como medir | Meta |
 |---|---|---|
-| RAM e tempo da ingestão inicial | `/usr/bin/time -v /opt/pie/bin/pie-ingest-all` → `Maximum resident set size`, `Elapsed` | RSS < 150 MB |
-| Ingestão incremental sem mudanças | `/usr/bin/time -v /opt/pie/bin/pie-ingest-all` de novo | segundos |
+| RAM e tempo da ingestão inicial | `sudo -u pie /usr/bin/time -v /opt/pie/bin/pie-ingest-all` → `Maximum resident set size`, `Elapsed` | RSS < 150 MB |
+| Ingestão incremental sem mudanças | `sudo -u pie /usr/bin/time -v /opt/pie/bin/pie-ingest-all` de novo | segundos |
 | Tamanho em disco | `du -h /srv/pie/*.db*` | — |
 | Latência da busca | `pie evaluate retrieval perguntas.json` → p95 | ≤ 1,5 s |
 | Qualidade da busca | `pie evaluate retrieval perguntas.json` com ~30 perguntas sobre as suas notas | recall@5 ≥ 0,8 |

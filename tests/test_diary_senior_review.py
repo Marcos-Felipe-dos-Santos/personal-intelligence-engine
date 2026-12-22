@@ -15,8 +15,6 @@ from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 from personal_intelligence_engine.app.main import PIEApp
 from tests.fake_telegram import ME, FakeTelegram
 
-pytestmark = pytest.mark.xfail(strict=True, reason="senior review finding")
-
 
 class Remote:
     """Stands for Claude: records every text that would leave the machine."""
@@ -274,3 +272,19 @@ def test_mcp_report_does_not_replace_the_full_one(app):
 
     with open(full, encoding="utf-8") as report:
         assert "exame" in report.read()
+
+
+def test_index_remove_forgets_a_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("PIE_HOME", str(tmp_path / "home"))
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for name in ("a.md", "copia.md"):  # the second is stored as a duplicate of the first
+        (docs / name).write_text("Trocar o filtro.\n", encoding="utf-8")
+    runner = CliRunner()
+    runner.invoke(cli, ["index", "ingest", str(docs), "--source", "docs", "--stability-seconds", "0"])
+    assert "filtro" in runner.invoke(cli, ["index", "search", "filtro"]).output
+
+    removed = runner.invoke(cli, ["index", "remove", "docs"])
+    assert "2 documents" in removed.output
+    assert "a.md" not in runner.invoke(cli, ["index", "search", "filtro"]).output
+    assert runner.invoke(cli, ["index", "remove", "docs"]).exit_code != 0
