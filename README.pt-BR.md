@@ -72,16 +72,16 @@ O diário e o índice não se importam: `storage/` é a base compartilhada (SQLi
 
 ## Plano de evolução
 
-O [plano completo](docs/plans/rag-homelab.md) define a direção e a ordem dos PRs; as [ADRs](docs/adr/) registram as decisões estruturais.
+O PIE caminha para dois usos separados: um **diário** alimentado por mensagens do Telegram, que uma IA categoriza, e um **segundo cérebro** consultado pelo Claude. O [plano atual](docs/plans/diario-e-cerebro.md) define a ordem dos PRs e continua o [plano do RAG](docs/plans/rag-homelab.md); as [ADRs](docs/adr/) registram as decisões estruturais.
 
-| PR | Objetivo | Estado |
+| Etapa | Objetivo | Estado |
 |---|---|---|
-| 1–20 | Correções do núcleo, busca, índice de documentos, MCP, operação e PDF | Integrados |
-| Piloto | Instalar no servidor, medir e avaliar com perguntas reais | Próximo passo |
-| 21 | Embeddings locais na CPU (e5-small) e busca híbrida com RRF | Condicional: só se a avaliação mostrar ganho nas perguntas com outras palavras |
-| 22 | Conector do Karakeep (só texto e link) | Planejado |
-| 23 | Conector do Paperless-ngx (só texto e link) | Planejado; falta decidir a fonte canônica quando o documento também estiver no Syncthing |
-| 24 | `add_entry` via MCP com Elicitation, sempre para revisão | Planejado |
+| Base | Correções do núcleo, busca, índice de documentos, MCP, operação e PDF | Integrada |
+| Busca e acesso | Responder a perguntas inteiras; separar o MCP do segundo cérebro e o do diário | Em andamento |
+| Diário pelo Telegram | Vários tipos e áreas por entrada, fila de captura, Haiku ou modelo local, bot com correção pelo chat | Em andamento |
+| Piloto | Instalar no servidor, usar por uma ou duas semanas e avaliar com perguntas reais | Depois do bot |
+| Escrita do Claude | Pasta própria no segundo cérebro, com notas substituídas em vez de apagadas | Depois do piloto |
+| Embeddings | Embeddings locais na CPU (e5-small) e busca híbrida com RRF | Condicional: só se a avaliação mostrar ganho nas perguntas com outras palavras |
 
 ## Limitações e trabalho pendente
 

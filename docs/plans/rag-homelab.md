@@ -34,16 +34,18 @@ Esta tabela substitui a numeração da seção "Sequência de PRs" (o conteúdo 
 | 12 | `feat(index): add pie ingest with incremental reconciliation` | — | mergeado (#26) |
 | 13 | `feat(index): add pie index search with FTS5 and evidence spans` | `feat/index-search-docs` | mergeado (#27) |
 | 14 | `test(eval): add retrieval evaluation harness and synthetic corpus` | `test/retrieval-eval` | mergeado (#28) — baseline sintético: FTS5 recall@5 1,00 (literais e acento), 0,00 (paráfrases); LIKE 1,00 / 0,00 / 0,00 |
-| 15 | `feat(doctor): report index database and search index health` | `feat/doctor-index-health` | pronto |
-| 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | pronto |
-| 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | pronto — SDK `mcp` 2.4, pacote `mcp_server/`; `report` via ReportService (sem PIEApp); `test_concurrent_ingest_mcp_and_add` ainda não escrito |
-| 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | pronto |
-| 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | `deploy/debian-homelab` | pronto — piloto no servidor pendente |
-| 20 | `feat(index): parse PDF with pypdf` | `feat/index-pdf` | pronto — pypdf 7.4 no extra `pdf` |
+| 15 | `feat(doctor): report index database and search index health` | `feat/doctor-index-health` | mergeado (#29) |
+| 16 | `feat(audit): add MCP access log with HMAC queries and retention` | `feat/mcp-access-log` | mergeado (#30) |
+| 17 | `feat(mcp): add stdio MCP server with access audit` | `feat/mcp-server` | mergeado (#31) — SDK `mcp` 2.4, pacote `mcp_server/`; `report` via ReportService (sem PIEApp); `test_concurrent_ingest_mcp_and_add` ainda não escrito |
+| 18 | `feat(backup): prune old backups with a retention policy` | `feat/backup-prune` | mergeado (#32) |
+| 19 | `deploy: add Debian homelab wrappers, systemd units and install guide` | `deploy/debian-homelab` | mergeado (#33) — piloto no servidor pendente |
+| 20 | `feat(index): parse PDF with pypdf` | `feat/index-pdf` | mergeado (#34) — pypdf 7.4 no extra `pdf` |
 | 21 | `feat(index): add local embeddings and RRF hybrid search` | — | condicional (PR 14) |
-| 22 | `feat(sources): add Karakeep connector` | — | a fazer |
-| 23 | `feat(sources): add Paperless-ngx connector` | — | a fazer |
-| 24 | `feat(mcp): add add_entry tool with elicitation` | — | a fazer |
+| 22 | `feat(sources): add Karakeep connector` | — | fora do plano atual |
+| 23 | `feat(sources): add Paperless-ngx connector` | — | fora do plano atual |
+| 24 | `feat(mcp): add add_entry tool with elicitation` | — | substituído pelo bot do Telegram e pela escrita do Claude no segundo cérebro |
+
+A continuação está em [Diário pelo Telegram e segundo cérebro do Claude](diario-e-cerebro.md), que revê as ADRs 0002 e 0005.
 
 Decisões tomadas depois da primeira versão do plano:
 
