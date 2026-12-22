@@ -9,8 +9,6 @@ from click.testing import CliRunner
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.main import PIEApp
 
-pytestmark = pytest.mark.xfail(strict=True, reason="there is no capture queue")
-
 START = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
 
 
@@ -77,13 +75,14 @@ def test_same_message_twice_creates_one_entry(app):
 def test_worker_categorizes_and_finishes(app):
     captured = app.captures.capture("Decidi usar SQLite", channel="telegram", external_id="7:1", reply={"chat_id": 7})
 
-    done = app.queue.process_next(now=START + timedelta(days=400))
+    later = datetime.now(UTC) + timedelta(minutes=1)
+    done = app.queue.process_next(now=later)
 
     assert done.state == "done"
     assert done.raw_entry_id == captured.raw_entry_id
     assert done.entry["entry_type"] == "decision"
     assert done.reply == {"chat_id": 7}
-    assert app.queue.process_next(now=START + timedelta(days=400)) is None
+    assert app.queue.process_next(now=later) is None
 
 
 def test_failures_wait_longer_each_time_and_do_not_flood_the_audit(app):
@@ -210,7 +209,7 @@ def test_purge_removes_the_queue_row(app):
     done = app.queue.process_next(now=START)
     app.delete_entry(done.entry["structured_entry_id"])
 
-    app.purge_deleted("2999-01-01")
+    app.purge_deleted(days_old=-1)
 
     assert _count(app, "raw_entries") == 0
     assert _count(app, "captures") == 0

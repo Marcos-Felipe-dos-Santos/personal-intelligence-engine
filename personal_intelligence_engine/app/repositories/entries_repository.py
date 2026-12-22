@@ -702,6 +702,9 @@ class EntriesRepository:
             tuple(raw_ids),
         )
 
+        # Delete queue rows
+        self._db.execute(f"DELETE FROM captures WHERE raw_entry_id IN ({placeholders});", tuple(raw_ids))
+
         # Delete raw entries
         self._db.execute(
             f"DELETE FROM raw_entries WHERE id IN ({placeholders});",

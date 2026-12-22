@@ -41,6 +41,16 @@ Saída:
 
 O `FakeExtractor` usa regras determinísticas; a confiança não representa probabilidade de acerto. Use `--project`, `--type` e `--tag` para informar campos explicitamente e revise entradas com `needs_review`.
 
+### Fila de captura
+
+```bash
+pie queue status
+pie queue run          # categoriza tudo o que já pode ser processado e sai
+pie queue run --once
+```
+
+Canais que não podem esperar a IA (o bot do Telegram) salvam o texto primeiro e o colocam na fila: o texto bruto, o id único da mensagem e a linha da fila são gravados numa só transação, então uma mensagem não se perde nem entra duas vezes. Depois, um worker categoriza um item por vez. Se ele morrer, o item é retomado após 15 minutos; se o extrator falhar, o item espera de 1 minuto a 6 horas entre as tentativas, por cerca de seis dias, e então aparece como falho. O `pie entries retry <id>` continua valendo para qualquer um deles, menos enquanto um worker está com o item. O status nunca mostra o texto.
+
 ### Revisar e editar entradas
 
 ```bash
