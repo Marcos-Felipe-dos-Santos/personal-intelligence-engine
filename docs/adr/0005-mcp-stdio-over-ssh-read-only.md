@@ -1,6 +1,6 @@
 # ADR-0005: MCP via stdio por SSH, só leitura
 
-- Status: Proposta
+- Status: Aceita, alterada pela [ADR-0008](0008-separate-mcp-servers-for-brain-and-diary.md) (dois servidores)
 - Data: 2026-12-18
 
 ## Contexto

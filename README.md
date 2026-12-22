@@ -72,16 +72,16 @@ The journal and the index do not import each other: `storage/` is the shared bas
 
 ## Roadmap
 
-The [full plan](docs/plans/rag-homelab.md) sets the direction and the PR order; the [ADRs](docs/adr/) record the structural decisions.
+PIE is heading towards two separate uses: a **diary** fed by Telegram messages that an AI categorizes, and a **second brain** that Claude consults. The [current plan](docs/plans/diario-e-cerebro.md) sets the PR order and continues the [RAG plan](docs/plans/rag-homelab.md) (both in Portuguese); the [ADRs](docs/adr/) record the structural decisions.
 
-| PR | Goal | State |
+| Stage | Goal | State |
 |---|---|---|
-| 1–20 | Core fixes, search, document index, MCP, operations and PDF | Merged |
-| Pilot | Install on the server, measure and evaluate with real questions | Next step |
-| 21 | Local CPU embeddings (e5-small) and hybrid search with RRF | Conditional: only if evaluation shows a gain on reworded questions |
-| 22 | Karakeep connector (text and link only) | Planned |
-| 23 | Paperless-ngx connector (text and link only) | Planned; the canonical source for documents also synced by Syncthing is still undecided |
-| 24 | `add_entry` over MCP with Elicitation, always sent to review | Planned |
+| Base | Core fixes, search, document index, MCP, operations and PDF | Merged |
+| Search and access | Answer whole questions; separate the second-brain MCP from the diary MCP | In progress |
+| Telegram diary | Several types and life areas per entry, capture queue, Haiku or a local model, bot with corrections in the chat | In progress |
+| Pilot | Install on the server, use it for a week or two and evaluate with real questions | After the bot |
+| Claude writes | Its own folder in the second brain, with notes superseded rather than deleted | After the pilot |
+| Embeddings | Local CPU embeddings (e5-small) and hybrid search with RRF | Conditional: only if evaluation shows a gain on reworded questions |
 
 ## Limitations and pending work
 

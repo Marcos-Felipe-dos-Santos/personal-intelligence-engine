@@ -1,6 +1,6 @@
 # ADR-0002: Sem LLM dentro do PIE
 
-- Status: Proposta
+- Status: Substituída pela [ADR-0007](0007-ai-categorization-swappable-backends.md)
 - Data: 2026-12-18
 
 ## Contexto
