@@ -62,19 +62,22 @@ Everything lives in SQLite, on your computer or server. The text you wrote is ne
 ## How it works
 
 ```mermaid
-flowchart LR
-    you(["You"]) -->|Telegram| bot["pie-bot"]
-    you -->|terminal| cli["pie add"]
-    bot --> queue["Durable queue"]
-    queue --> ai{"Categorization<br/>Haiku · local · keywords"}
-    cli --> ai
-    ai --> diary[("pie.db<br/>diary")]
-    diary --> notes["Notes .md<br/>and reports"]
+flowchart TB
+    you(["You"])
+    docs["Notes, PDFs and docs"]
+    ai["Categorization<br/>Haiku, local model<br/>or keywords"]
+    diary[("Diary<br/>pie.db")]
+    index[("Documents<br/>index.db")]
+    notes["Notes .md and reports"]
+    claude(["Claude"])
 
-    docs["Notes, PDFs and<br/>project docs"] -->|pie index ingest| index[("index.db<br/>documents")]
-
-    index -->|MCP brain, always on| claude(["Claude"])
-    diary -.->|MCP diary, only when you turn it on| claude
+    you -->|"Telegram, with a queue"| ai
+    you -->|"terminal"| ai
+    ai --> diary
+    diary --> notes
+    docs -->|"pie index ingest"| index
+    index -->|"MCP brain<br/>always on"| claude
+    diary -.->|"MCP diary<br/>only if you turn it on"| claude
 ```
 
 Four decisions hold the design together:
