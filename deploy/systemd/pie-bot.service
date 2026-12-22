@@ -1,0 +1,31 @@
+# Telegram bot of the diary. Settings and secrets are read from /srv/pie/.env
+# (0600), never from this file. Exit code 2 means a setting is wrong or
+# Telegram refused the token: restarting would not help.
+[Unit]
+Description=PIE Telegram bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=pie
+Group=pie
+Environment=PIE_HOME=/srv/pie
+# Claude Code keeps its state in HOME, and only /srv/pie is writable here.
+Environment=HOME=/srv/pie/claude-home
+ExecStart=/opt/pie/.venv/bin/pie-bot
+Restart=always
+RestartSec=10
+RestartPreventExitStatus=2
+UMask=0077
+Nice=5
+CPUQuota=200%
+MemoryMax=1.5G
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/pie
+
+[Install]
+WantedBy=multi-user.target

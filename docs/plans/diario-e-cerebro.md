@@ -60,7 +60,7 @@ PRs empilhados, feitos em sequência. A coluna de estado é atualizada em cada P
 | 8 | `feat(extraction): add local OpenAI-compatible backend` | M | pronto (medição de modelos pendente) |
 | 9 | `feat(bot): capture Telegram messages into the diary` | G | pronto |
 | 10 | `feat(bot): correct, delete and look up entries from the chat` | M | pronto |
-| 11 | `deploy: run the bot on the homelab and index project docs` | M | a fazer |
+| 11 | `deploy: run the bot on the homelab and index project docs` | M | pronto |
 
 ### PR 1. Documentação
 - Novo `docs/plans/diario-e-cerebro.md`. O repositório é público, então só exemplos inventados.

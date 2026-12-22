@@ -79,9 +79,9 @@ O PIE caminha para dois usos separados: um **diário** alimentado por mensagens 
 | Etapa | Objetivo | Estado |
 |---|---|---|
 | Base | Correções do núcleo, busca, índice de documentos, MCP, operação e PDF | Integrada |
-| Busca e acesso | Responder a perguntas inteiras; separar o MCP do segundo cérebro e o do diário | Em andamento |
-| Diário pelo Telegram | Vários tipos e áreas por entrada, fila de captura, Haiku ou modelo local, bot com correção pelo chat | Em andamento |
-| Piloto | Instalar no servidor, usar por uma ou duas semanas e avaliar com perguntas reais | Depois do bot |
+| Busca e acesso | Responder a perguntas inteiras; separar o MCP do segundo cérebro e o do diário | Implementada |
+| Diário pelo Telegram | Vários tipos e áreas por entrada, fila de captura, Haiku ou modelo local, bot com correção pelo chat | Implementado; falta medir modelos locais |
+| Piloto | Instalar no servidor, usar por uma ou duas semanas e avaliar com perguntas reais | Próximo passo |
 | Escrita do Claude | Pasta própria no segundo cérebro, com notas substituídas em vez de apagadas | Depois do piloto |
 | Embeddings | Embeddings locais na CPU (e5-small) e busca híbrida com RRF | Condicional: só se a avaliação mostrar ganho nas perguntas com outras palavras |
 

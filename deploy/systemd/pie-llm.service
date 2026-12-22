@@ -1,0 +1,27 @@
+# Optional: local model for the diary (llama.cpp), on this machine only.
+# It frees the model's memory after 5 idle minutes.
+[Unit]
+Description=PIE local model (llama-server)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=pie
+Group=pie
+ExecStart=/opt/pie/llama/llama-server -m /opt/pie/models/model.gguf --host 127.0.0.1 --port 8080 -t 4 -c 4096 --sleep-idle-seconds 300
+Restart=always
+RestartSec=30
+UMask=0077
+Nice=10
+CPUQuota=400%
+MemoryMax=5G
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Whatever happens in there, it cannot talk to the network.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

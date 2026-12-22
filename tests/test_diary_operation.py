@@ -24,7 +24,6 @@ def home(monkeypatch, tmp_path):
     return path
 
 
-@pytest.mark.xfail(strict=True, reason="the diary's notes can be indexed into the second brain")
 @pytest.mark.parametrize("folder", ["notes", "notes/2026", "reports", "exports", "backups", "."])
 def test_diary_folders_cannot_be_indexed(home, folder):
     app = PIEApp()
@@ -48,7 +47,6 @@ def test_other_folders_inside_pie_home_can_be_indexed(home):
     assert CliRunner().invoke(cli, args).exit_code == 0
 
 
-@pytest.mark.xfail(strict=True, reason="dependency folders of code projects are indexed")
 def test_dependency_folders_are_not_indexed(tmp_path):
     from personal_intelligence_engine.index.sources.folder import scan_folder
 
@@ -61,7 +59,6 @@ def test_dependency_folders_are_not_indexed(tmp_path):
     assert set(scan_folder(tmp_path, stability_seconds=0).files) == {"app/README.md", "app/docs/uso.md"}
 
 
-@pytest.mark.xfail(strict=True, reason="pie doctor does not know the queue nor the bot")
 def test_doctor_shows_the_queue_and_a_silent_bot(home):
     app = PIEApp()
     now = datetime.now(UTC)
@@ -87,7 +84,6 @@ def test_doctor_shows_the_queue_and_a_silent_bot(home):
     assert "offline" in silent.output
 
 
-@pytest.mark.xfail(strict=True, reason="there are no units for the bot")
 def test_long_running_units_are_hardened():
     for name, writes in (("pie-bot.service", True), ("pie-llm.service", False)):
         parser = configparser.ConfigParser(strict=False, interpolation=None)
@@ -108,7 +104,6 @@ def test_long_running_units_are_hardened():
     assert "IPAddressDeny=any" in llm
 
 
-@pytest.mark.xfail(strict=True, reason="the guide does not cover the bot")
 def test_guide_covers_the_bot_updates_and_project_docs():
     guide = (_REPO_ROOT / "docs" / "deploy-homelab.md").read_text(encoding="utf-8")
     for needle in ("pie bot whoami", "claude setup-token", "pie-bot.service", "systemctl stop pie-bot", ".stignore", "!*.md"):

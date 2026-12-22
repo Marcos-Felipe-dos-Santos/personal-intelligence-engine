@@ -10,6 +10,8 @@ Os arquivos citados estão em `deploy/`:
 | `deploy/bin/pie-mcp-brain`, `deploy/bin/pie-mcp-diary` | Entradas do MCP via SSH, uma por escopo; não escrevem nada no stdout |
 | `deploy/bin/pie-ingest-all` | Ingere cada pasta listada em `$PIE_HOME/sources.conf` |
 | `deploy/systemd/pie-ingest.{service,timer}` | Ingestão incremental a cada 15 min, com limites de CPU, RAM e I/O |
+| `deploy/systemd/pie-bot.service` | Bot do Telegram, sempre ligado |
+| `deploy/systemd/pie-llm.service` | Modelo local opcional, só em 127.0.0.1 |
 | `deploy/systemd/pie-backup.{service,timer}` | Backup diário do `pie.db` (mantém 14) e poda do log de acesso (180 dias) |
 
 ## 1. Usuário, pastas e código
@@ -183,9 +185,106 @@ Com a conta `pie` dedicada (o `/srv/pie` é dela), passe pelo `sudo`:
 ssh -t mac-homelab sudo -u pie /opt/pie/bin/pie add "Ideia para o homelab" --project homelab
 ```
 
-## 7. Piloto: medir no servidor
+## 7. Diário pelo Telegram
 
-Faça antes de confiar no uso diário. Anote os números no plano (`docs/plans/rag-homelab.md`, seção de orçamento).
+**1. Crie o bot.** No Telegram, fale com o [@BotFather](https://t.me/BotFather), mande `/newbot` e copie o token. Trate-o como senha.
+
+**2. Instale o Claude Code** pelo repositório oficial, que não se atualiza sozinho ([documentação](https://code.claude.com/docs/en/setup)):
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://downloads.claude.ai/keys/claude-code.asc -o /etc/apt/keyrings/claude-code.asc
+gpg --show-keys /etc/apt/keyrings/claude-code.asc     # confira a impressão digital com a da documentação
+echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/stable stable main" \
+    | sudo tee /etc/apt/sources.list.d/claude-code.list
+sudo apt update && sudo apt install claude-code
+```
+
+**3. Gere o token da sua assinatura** com `claude setup-token`, em qualquer computador com navegador. Ele vale um ano; anote a data para renovar.
+
+**4. Preencha `/srv/pie/.env`**, só no servidor:
+
+```sh
+sudo -u pie install -m 0600 /dev/null /srv/pie/.env      # só na primeira vez: isto esvazia o arquivo
+sudo -u pie install -d -m 0700 /srv/pie/claude-home
+sudo -u pie nano /srv/pie/.env
+```
+
+```text
+PIE_EXTRACTOR_BACKEND=claude
+CLAUDE_CODE_OAUTH_TOKEN=...
+PIE_TELEGRAM_BOT_TOKEN=...
+PIE_TELEGRAM_ALLOWED_USER_ID=
+```
+
+**5. Descubra o seu id.** Mande qualquer mensagem ao bot, rode o comando e ponha o número em `PIE_TELEGRAM_ALLOWED_USER_ID`:
+
+```sh
+sudo -u pie /opt/pie/bin/pie bot whoami
+sudo -u pie /opt/pie/bin/pie bot check
+sudo -u pie /opt/pie/bin/pie doctor --deep      # faz uma chamada real ao Haiku, com um texto de teste
+```
+
+**6. Ligue o bot:**
+
+```sh
+sudo cp /opt/pie/src/deploy/systemd/pie-bot.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pie-bot.service
+journalctl -u pie-bot.service -n 20
+```
+
+O log não mostra o texto das mensagens. O `pie doctor` mostra a fila e o último contato com o Telegram, e sai com erro depois de 12 horas de silêncio: o Telegram descarta o que espera mais de 24 horas. Não rode o bot em duas máquinas com o mesmo token.
+
+**Modelo local (opcional).** Baixe o `llama-server` das [versões do llama.cpp](https://github.com/ggml-org/llama.cpp/releases) para `/opt/pie/llama/` e um modelo GGUF para `/opt/pie/models/model.gguf`; copie e ligue a `pie-llm.service`, e use `PIE_EXTRACTOR_BACKEND=claude,local`. Ela só atende a própria máquina, não tem acesso à rede e libera a memória após 5 minutos parada. Sem ela, mensagens com `privado:` são classificadas por palavras-chave e esperam a sua revisão.
+
+## 8. Documentação dos seus projetos no segundo cérebro
+
+O Syncthing leva só a documentação do PC para o servidor; código e `.env` nem saem de lá.
+
+1. No PC, crie um `.stignore` na raiz da pasta dos projetos. Vale o primeiro padrão que casar, e o próprio `.stignore` não é sincronizado, então faça isto **antes** de compartilhar a pasta:
+
+    ```text
+    .git
+    .env*
+    node_modules
+    site-packages
+    venv
+    .venv
+    !*.md
+    *
+    ```
+
+2. Compartilhe a pasta com o servidor: **Send Only** no PC, **Receive Only** no servidor.
+3. Confira no servidor que os arquivos `.md` das subpastas chegaram e que nada além deles veio. O segundo comando não deve mostrar nada:
+
+    ```sh
+    find /srv/sync/projetos -name '*.md' -not -path '*/.st*' | head
+    find /srv/sync/projetos -type f -not -name '*.md' -not -path '*/.st*'
+    ```
+
+4. Acrescente `projetos    /srv/sync/projetos` ao `sources.conf`.
+
+O `pie index ingest` recusa as pastas de notas, relatórios, exportações e backups do PIE: o segundo cérebro fica sempre aberto ao Claude, e o diário não pode entrar nele.
+
+## 9. Atualizar
+
+```sh
+sudo systemctl stop pie-bot.service pie-ingest.timer pie-backup.timer
+sudo -u pie /opt/pie/bin/pie backup create --keep 14
+cd /opt/pie/src && sudo -u pie git pull --ff-only
+sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv UV_CACHE_DIR=/opt/pie/.cache/uv \
+    uv sync --frozen --python /usr/bin/python3 --extra mcp --extra pdf
+sudo -u pie /opt/pie/bin/pie queue status        # aplica as migrations
+sudo -u pie /opt/pie/bin/pie doctor
+sudo systemctl start pie-bot.service pie-ingest.timer pie-backup.timer
+```
+
+Mensagens mandadas durante a atualização esperam no Telegram. Se arquivos de `deploy/` mudaram, copie-os de novo antes de religar. Conexões MCP abertas precisam ser reiniciadas no Claude. Para voltar atrás, restaure o backup junto com a versão anterior do código: uma versão antiga não conhece as migrations novas.
+
+## 10. Piloto: medir no servidor
+
+Faça antes de confiar no uso diário. Os critérios de decisão estão no [plano](plans/diario-e-cerebro.md#piloto-no-mac-1-a-2-semanas-de-uso).
 
 | O que | Como medir | Meta |
 |---|---|---|
@@ -195,6 +294,8 @@ Faça antes de confiar no uso diário. Anote os números no plano (`docs/plans/r
 | Latência da busca | `pie evaluate retrieval perguntas.json` → p95 | ≤ 1,5 s |
 | Qualidade da busca | `pie evaluate retrieval perguntas.json` com ~30 perguntas sobre as suas notas | recall@5 ≥ 0,8 |
 | Saúde | `pie doctor` | sem `[ERROR]` |
+| Mensagens perdidas | compare um dia de conversa com `pie entries list` | nenhuma |
+| Acertos da IA | parte das entradas que você não precisou corrigir | ≥ 80% |
 | Acesso do Claude | `pie audit list --since 1` depois de usar o Claude | uma linha por chamada, sem texto da consulta |
 
 O arquivo de perguntas com as suas notas é pessoal: guarde em `/srv/pie/`, nunca no repositório. O formato é o de `tests/fixtures/rag_eval/questions.json`. O resultado das paráfrases decide se vale implementar embeddings (PR 21 do plano).

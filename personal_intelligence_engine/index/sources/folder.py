@@ -30,6 +30,8 @@ DEFAULT_MAX_PDF_BYTES = 50 * 1024 * 1024
 DEFAULT_STABILITY_SECONDS = 30
 PIEIGNORE = ".pieignore"
 
+# Installed packages inside code projects: thousands of files that are not the user's.
+_IGNORED_DIRS = frozenset({"node_modules", "site-packages", "venv", "__pycache__"})
 _IGNORED_FILE_PATTERNS = ("*.sync-conflict-*", ".syncthing.*.tmp", "~syncthing~*.tmp")
 
 
@@ -74,6 +76,7 @@ def scan_folder(
             name
             for name in dirnames
             if not name.startswith(".")
+            and name not in _IGNORED_DIRS
             and not (current / name).is_symlink()
             and not _matches(ignore, rel_dir / name, is_dir=True)
         )

@@ -79,9 +79,9 @@ PIE is heading towards two separate uses: a **diary** fed by Telegram messages t
 | Stage | Goal | State |
 |---|---|---|
 | Base | Core fixes, search, document index, MCP, operations and PDF | Merged |
-| Search and access | Answer whole questions; separate the second-brain MCP from the diary MCP | In progress |
-| Telegram diary | Several types and life areas per entry, capture queue, Haiku or a local model, bot with corrections in the chat | In progress |
-| Pilot | Install on the server, use it for a week or two and evaluate with real questions | After the bot |
+| Search and access | Answer whole questions; separate the second-brain MCP from the diary MCP | Implemented |
+| Telegram diary | Several types and life areas per entry, capture queue, Haiku or a local model, bot with corrections in the chat | Implemented; local models still to be measured |
+| Pilot | Install on the server, use it for a week or two and evaluate with real questions | Next step |
 | Claude writes | Its own folder in the second brain, with notes superseded rather than deleted | After the pilot |
 | Embeddings | Local CPU embeddings (e5-small) and hybrid search with RRF | Conditional: only if evaluation shows a gain on reworded questions |
 
