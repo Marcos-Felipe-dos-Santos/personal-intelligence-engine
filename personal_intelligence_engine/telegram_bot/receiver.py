@@ -115,11 +115,14 @@ class Receiver:
             self._capture(message, text)
 
     def _on_edit(self, message: dict) -> None:
-        answer = texts.EDITED
-        if is_private_text(message.get("text") or ""):
-            in_time = self._app.captures.make_private(CHANNEL, self._external_id(message))
-            if in_time is not None:
-                answer = texts.PRIVATE_IN_TIME if in_time else texts.PRIVATE_LATE
+        external_id = self._external_id(message)
+        if self._app.captures_repo.find(CHANNEL, external_id) is None:
+            answer = texts.EDITED_UNSAVED
+        elif is_private_text(message.get("text") or ""):
+            in_time = self._app.captures.make_private(CHANNEL, external_id)
+            answer = texts.PRIVATE_IN_TIME if in_time else texts.PRIVATE_LATE
+        else:
+            answer = texts.EDITED
         self._say(message["chat"]["id"], answer, reply_to=message["message_id"])
 
     def _external_id(self, message: dict) -> str:

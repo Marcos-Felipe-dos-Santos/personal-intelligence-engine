@@ -164,14 +164,17 @@ def test_unsupported_messages_and_edits_are_answered(app, telegram, receiver):
     telegram.message(voice={"file_id": "x"})
     telegram.message(photo=[{"file_id": "x"}], caption="legenda")
     telegram.edited("novo texto", message_id=100)
+    telegram.message("nota", message_id=200)
+    telegram.edited("nota corrigida", message_id=200)
 
     receiver.poll_once()
 
-    assert _texts(app) == []
-    assert len(telegram.sent) == 3
+    assert _texts(app) == ["nota"]
+    assert len(telegram.sent) == 5
     assert "não guardei" in telegram.sent[0]["text"].lower()
     assert "não guardei" in telegram.sent[1]["text"].lower()
-    assert "original" in telegram.sent[2]["text"].lower()
+    assert "não foi guardada" in telegram.sent[2]["text"].lower()
+    assert "original" in telegram.sent[4]["text"].lower()
 
 
 def test_ai_offline_is_told_once_and_filed_later(app, telegram, receiver, worker):

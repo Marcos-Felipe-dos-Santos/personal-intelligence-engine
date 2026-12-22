@@ -17,6 +17,7 @@ from personal_intelligence_engine.app.domain.types import EntryType
 
 OVERRIDES_KEY = "overrides"
 PRIVATE_KEY = "private"
+PRIVATE_LATE_KEY = "private_late"
 # "privado" as the first word is enough: forgetting the colon must not send the
 # text to a remote AI. "privada" (also a toilet) needs the punctuation.
 _PRIVATE_PREFIX = re.compile(r"\W*(?:(?:é|eh|e)\s+)?(?:privados?\b|privadas?\W*[:,-])", re.IGNORECASE)
@@ -40,9 +41,17 @@ def is_only_private_mark(text: str) -> bool:
     return found is not None and not re.search(r"\w", text[found.end() :])
 
 
-def mark_private(metadata_json: str) -> str:
-    """Record in raw_entries.metadata_json that the entry is private; it holds for every later run."""
-    return json.dumps({**json.loads(metadata_json), PRIVATE_KEY: True}, ensure_ascii=False)
+def mark_private(metadata_json: str, *, late: bool = False) -> str:
+    """Record in raw_entries.metadata_json that the entry is private; it holds for every later run.
+
+    `late` means an AI may have got the text before; nothing may claim the opposite.
+    """
+    marks = {PRIVATE_KEY: True, **({PRIVATE_LATE_KEY: True} if late else {})}
+    return json.dumps({**json.loads(metadata_json), **marks}, ensure_ascii=False)
+
+
+def is_private_late(metadata_json: str | None) -> bool:
+    return is_private(metadata_json) and bool(json.loads(metadata_json or "{}").get(PRIVATE_LATE_KEY))
 
 
 def is_private(metadata_json: str | None) -> bool:

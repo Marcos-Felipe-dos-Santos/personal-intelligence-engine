@@ -15,7 +15,13 @@ from personal_intelligence_engine.app.domain.types import AuditAction, AuditStat
 from personal_intelligence_engine.app.repositories.captures_repository import CapturesRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.services.audit_service import AuditService
-from personal_intelligence_engine.app.services.curation import encode_overrides, is_private_text, mark_private
+from personal_intelligence_engine.app.services.curation import (
+    encode_overrides,
+    is_private,
+    is_private_late,
+    is_private_text,
+    mark_private,
+)
 from personal_intelligence_engine.app.services.ingestion_service import IngestionService
 
 
@@ -86,9 +92,12 @@ class CaptureService:
             item = self._captures.get(raw_entry_id)
             row = self._db.fetchone("SELECT metadata_json FROM raw_entries WHERE id = ?;", (raw_entry_id,))
             assert item is not None and row is not None
+            if is_private(row["metadata_json"]):
+                return not is_private_late(row["metadata_json"])
+            late = item["attempts"] > 0
             self._db.execute(
                 "UPDATE raw_entries SET metadata_json = ? WHERE id = ?;",
-                (mark_private(row["metadata_json"] or "{}"), raw_entry_id),
+                (mark_private(row["metadata_json"] or "{}", late=late), raw_entry_id),
             )
             self._audit.log(
                 AuditLogCreate(
@@ -99,4 +108,4 @@ class CaptureService:
                     status=AuditStatus.SUCCESS,
                 )
             )
-        return item["attempts"] == 0
+        return not late

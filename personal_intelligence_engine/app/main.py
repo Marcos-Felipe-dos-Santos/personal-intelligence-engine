@@ -53,6 +53,7 @@ from personal_intelligence_engine.app.services.curation import (
     decode_overrides,
     encode_overrides,
     is_private,
+    is_private_late,
     merge_tags,
 )
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService
@@ -203,6 +204,7 @@ class PIEApp:
         return {
             **self._entry_result(structured),
             "private": is_private(raw["metadata_json"]),
+            "private_late": is_private_late(raw["metadata_json"]),
             "deleted": raw["deleted_at"] is not None,
         }
 

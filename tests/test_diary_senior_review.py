@@ -290,7 +290,6 @@ def test_index_remove_forgets_a_source(tmp_path, monkeypatch):
     assert runner.invoke(cli, ["index", "remove", "docs"]).exit_code != 0
 
 
-@pytest.mark.xfail(strict=True, reason="the bot claims a late private message never left")
 @pytest.mark.parametrize("fails_first", [False, True])
 def test_marking_late_never_claims_the_text_stayed_home(app, bot, fails_first):
     from personal_intelligence_engine.app.adapters.fake_extractor import FakeExtractor
@@ -321,7 +320,6 @@ def _raw_id(app):
     return app.db.fetchone("SELECT id FROM raw_entries;")["id"]
 
 
-@pytest.mark.xfail(strict=True, reason="a second edit makes it look late")
 def test_private_from_the_start_says_it_stayed_home(app, bot, remote):
     bot.message("privado: consulta", message_id=50)
     bot.run()
@@ -332,7 +330,6 @@ def test_private_from_the_start_says_it_stayed_home(app, bot, remote):
     assert not any("pode ter lido" in message["text"] for message in bot.sent)
 
 
-@pytest.mark.xfail(strict=True, reason="the bot talks about a saved text that does not exist")
 def test_editing_a_message_that_was_not_saved_says_so(app, bot):
     bot.message("privado:", message_id=50)
     bot.edited("privado: consulta amanhã", message_id=50)
