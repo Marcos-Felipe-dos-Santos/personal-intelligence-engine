@@ -7,7 +7,7 @@ Os arquivos citados estão em `deploy/`:
 | Arquivo | Para quê |
 |---|---|
 | `deploy/bin/pie` | CLI com `umask 077` e `PIE_HOME` fixo (também via `ssh host pie ...`) |
-| `deploy/bin/pie-mcp-wrapper` | Entrada do MCP via SSH; não escreve nada no stdout |
+| `deploy/bin/pie-mcp-brain`, `deploy/bin/pie-mcp-diary` | Entradas do MCP via SSH, uma por escopo; não escrevem nada no stdout |
 | `deploy/bin/pie-ingest-all` | Ingere cada pasta listada em `$PIE_HOME/sources.conf` |
 | `deploy/systemd/pie-ingest.{service,timer}` | Ingestão incremental a cada 15 min, com limites de CPU, RAM e I/O |
 | `deploy/systemd/pie-backup.{service,timer}` | Backup diário do `pie.db` (mantém 14) e poda do log de acesso (180 dias) |
@@ -40,7 +40,7 @@ sudo pipx install --global uv
 cd /opt/pie/src
 sudo -u pie env UV_PROJECT_ENVIRONMENT=/opt/pie/.venv UV_CACHE_DIR=/opt/pie/.cache/uv \
     uv sync --frozen --python /usr/bin/python3 --extra mcp --extra pdf
-sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-wrapper deploy/bin/pie-ingest-all /opt/pie/bin/
+sudo install -m 0755 deploy/bin/pie deploy/bin/pie-mcp-brain deploy/bin/pie-mcp-diary deploy/bin/pie-ingest-all /opt/pie/bin/
 ```
 
 `--python /usr/bin/python3` usa o Python do Debian em vez de baixar outro, e `UV_CACHE_DIR` mantém o cache fora do `PIE_HOME`.
@@ -101,38 +101,61 @@ O backup cobre só o `pie.db`. O `index.db` é derivado: se ele se perder, `pie-
 
 ## 6. Acesso do Claude via SSH
 
-No PC e no notebook, crie uma chave só para o MCP:
+São duas conexões separadas ([ADR-0008](adr/0008-separate-mcp-servers-for-brain-and-diary.md)): o **segundo cérebro** (documentos), sempre ligado, e o **diário**, só quando você quiser. Cada uma tem a sua chave, e é a chave que decide o que abre.
+
+No PC e no notebook:
 
 ```sh
-ssh-keygen -t ed25519 -f ~/.ssh/pie_mcp -C "pie-mcp"
+ssh-keygen -t ed25519 -f ~/.ssh/pie_brain -C "pie-brain"
+ssh-keygen -t ed25519 -f ~/.ssh/pie_diary -C "pie-diary"
 ```
 
-No servidor, em `/home/pie/.ssh/authorized_keys` (0600, dono `pie`; ou no da sua conta), prenda a chave ao wrapper. Se ela vazar, só abre o MCP:
+No servidor, em `/home/pie/.ssh/authorized_keys` (0600, dono `pie`; ou no da sua conta), prenda cada chave ao seu wrapper:
 
 ```text
-restrict,command="/opt/pie/bin/pie-mcp-wrapper" ssh-ed25519 AAAA... pie-mcp
+restrict,command="/opt/pie/bin/pie-mcp-brain" ssh-ed25519 AAAA... pie-brain
+restrict,command="/opt/pie/bin/pie-mcp-diary" ssh-ed25519 AAAA... pie-diary
 ```
 
-No cliente, em `~/.ssh/config`, crie um **alias só para o MCP**. Não mude o `Host mac-homelab` que você já usa: com a chave restrita nele, todo `ssh mac-homelab` cairia no MCP.
+No cliente, em `~/.ssh/config`, crie **aliases só para o MCP**. Não mude o `Host mac-homelab` que você já usa: com uma chave restrita nele, todo `ssh mac-homelab` cairia no MCP.
 
 ```text
-Host pie-mcp
+Host pie-brain
     HostName mac-homelab          # o mesmo destino: nome do MagicDNS do Tailscale, ou o IP
     User pie                      # ou a sua conta
-    IdentityFile ~/.ssh/pie_mcp
+    IdentityFile ~/.ssh/pie_brain
+    IdentitiesOnly yes
+
+Host pie-diary
+    HostName mac-homelab
+    User pie
+    IdentityFile ~/.ssh/pie_diary
     IdentitiesOnly yes
 ```
 
-Configuração do MCP no Claude Desktop (`claude_desktop_config.json`) ou no Claude Code (`.mcp.json` / `claude mcp add`):
+**Claude Code.** O segundo cérebro vale em todos os projetos:
 
-```json
-{ "mcpServers": { "pie": {
-    "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
-} } }
+```sh
+claude mcp add --scope user pie-brain -- ssh -T -o BatchMode=yes pie-brain
 ```
 
-Com o `command=` forçado, o último argumento é ignorado pelo servidor, mas deixe-o: documenta o que roda.
+O diário fica numa pasta só dele. No escopo `local`, o servidor só carrega quando você abre o Claude Code ali:
+
+```sh
+mkdir -p ~/pie-diario && cd ~/pie-diario
+claude mcp add --scope local pie-diary -- ssh -T -o BatchMode=yes pie-diary
+```
+
+Dá também para desligar um servidor no painel `/mcp`; essa escolha vale por projeto.
+
+**Claude Desktop** (`claude_desktop_config.json`): deixe só o segundo cérebro. Para usar o diário, acrescente uma entrada `pie-diary` igual, com o outro alias, reinicie o aplicativo e remova-a depois.
+
+```json
+{ "mcpServers": { "pie-brain": {
+    "command": "ssh",
+    "args": ["-T", "-o", "BatchMode=yes", "pie-brain"]
+} } }
+```
 
 **O stdout é do protocolo.** Qualquer texto que o shell do servidor imprima ao conectar corrompe o MCP. A conta `pie` usa `/bin/sh`, que não lê `.bashrc`; se usar a sua conta com bash, ponha no topo do `~/.bashrc`:
 
@@ -143,7 +166,7 @@ Com o `command=` forçado, o último argumento é ignorado pelo servidor, mas de
 Teste do cliente, sem o Claude:
 
 ```sh
-ssh -T -o BatchMode=yes pie-mcp /opt/pie/bin/pie-mcp-wrapper < /dev/null; echo "exit=$?"
+ssh -T -o BatchMode=yes pie-brain < /dev/null; echo "exit=$?"
 ```
 
 Não deve aparecer nenhum texto no stdout. Erros de inicialização (por exemplo `pie.db not found`) vão para o stderr.

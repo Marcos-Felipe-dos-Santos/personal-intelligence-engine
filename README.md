@@ -52,10 +52,10 @@ The CI badge shows the current state; this table is a dated snapshot. Follow the
                                               journal · audit · mcp_access_log
 
    Claude (Desktop / Code)
-      │ ssh -T pie-mcp   (dedicated key, forced command=, no open port)
-      ▼
-   pie-mcp (stdio) ──ro──► index.db
-                   ──ro──► pie.db   (+ writes only the access log and reports)
+      │ ssh -T   (one dedicated key per scope, forced command=, no open port)
+      ├──► pie-mcp --scope brain ──ro──► index.db   (always on)
+      └──► pie-mcp --scope diary ──ro──► pie.db     (only when wanted)
+           both write the access log to pie.db; diary also writes reports
 ```
 
 The journal and the index do not import each other: `storage/` is the shared base (SQLite, migrations, read-only connection, 0600 permissions), and only the CLI and the MCP server know both sides. There is no LLM inside PIE: Claude generates the answers, over MCP ([ADR-0002](docs/adr/0002-no-llm-inside-pie.md)). Decisions are recorded in the [ADRs](docs/adr/).
@@ -118,7 +118,7 @@ pie review list
 pie search "sqlite"
 pie index ingest ~/Sync/notes --source notes
 pie index search "server backup"
-pie-mcp                                  # stdio MCP server (mcp extra)
+pie-mcp                                  # second-brain MCP server (mcp extra); --scope diary for the diary
 ```
 
 | Command | Purpose |

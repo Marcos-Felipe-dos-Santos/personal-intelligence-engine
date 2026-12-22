@@ -52,10 +52,10 @@ O badge de CI mostra o estado atual; esta tabela é um retrato datado. Acompanhe
                                                diário · audit · mcp_access_log
 
    Claude (Desktop / Code)
-      │ ssh -T pie-mcp   (chave dedicada, command= forçado, sem porta aberta)
-      ▼
-   pie-mcp (stdio) ──ro──► index.db
-                   ──ro──► pie.db   (+ escrita só do log de acesso e dos relatórios)
+      │ ssh -T   (uma chave dedicada por escopo, command= forçado, sem porta aberta)
+      ├──► pie-mcp --scope brain ──ro──► index.db   (sempre ligado)
+      └──► pie-mcp --scope diary ──ro──► pie.db     (só quando você quiser)
+           os dois gravam o log de acesso no pie.db; o diário também grava relatórios
 ```
 
 O diário e o índice não se importam: `storage/` é a base compartilhada (SQLite, migrations, conexão somente leitura, permissões 0600), e só a CLI e o servidor MCP conhecem os dois lados. Não há LLM dentro do PIE: quem gera respostas é o Claude, via MCP ([ADR-0002](docs/adr/0002-no-llm-inside-pie.md)). As decisões estão nas [ADRs](docs/adr/).
@@ -118,7 +118,7 @@ pie review list
 pie search "sqlite"
 pie index ingest ~/Sync/notas --source notas
 pie index search "backup do servidor"
-pie-mcp                                  # servidor MCP via stdio (extra mcp)
+pie-mcp                                  # MCP do segundo cérebro (extra mcp); --scope diary para o diário
 ```
 
 | Comando | Para quê |
