@@ -86,13 +86,14 @@ def _register_diary(server: Any, pie: PIETools) -> None:
         query: Query,
         project: str | None = None,
         entry_type: str | None = None,
+        area: Annotated[str | None, Field(description="life area, such as saude or trabalho")] = None,
         top_k: TopK = DEFAULT_TOP_K,
     ) -> dict[str, Any]:
         """Search the journal (accent- and case-insensitive); returns entries with a snippet around the match.
 
         match is "all" when the entries have every word, "any" when only some words matched (weaker evidence).
         """
-        return _guard(lambda: pie.search_memory(query, project=project, entry_type=entry_type, top_k=top_k))
+        return _guard(lambda: pie.search_memory(query, project=project, entry_type=entry_type, area=area, top_k=top_k))
 
     @server.tool(annotations=read_only, structured_output=True)
     def get_entry(structured_entry_id: str) -> dict[str, Any]:
@@ -104,12 +105,15 @@ def _register_diary(server: Any, pie: PIETools) -> None:
         status: Literal["valid", "needs_review", "invalid"] | None = None,
         project: str | None = None,
         entry_type: str | None = None,
+        area: Annotated[str | None, Field(description="life area, such as saude or trabalho")] = None,
         since: Annotated[str | None, Field(description="YYYY-MM-DD")] = None,
         limit: Annotated[int, Field(ge=1, le=MAX_LIST_LIMIT)] = 20,
     ) -> dict[str, Any]:
         """Latest journal entries, newest first, with optional filters."""
         return _guard(
-            lambda: pie.list_entries(status=status, project=project, entry_type=entry_type, since=since, limit=limit)
+            lambda: pie.list_entries(
+                status=status, project=project, entry_type=entry_type, area=area, since=since, limit=limit
+            )
         )
 
     @server.tool(

@@ -7,8 +7,9 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from personal_intelligence_engine.app.domain.taxonomy import distinct_types
 from personal_intelligence_engine.app.domain.types import (
     AuditAction,
     AuditStatus,
@@ -218,20 +219,45 @@ class StructuredEntryRevision(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ExtractionResult(BaseModel):
-    """Output from an extractor (fake or LLM)."""
+    """Output from an extractor (fake or LLM).
+
+    An extractor may answer with a single `entry_type` or with a list, `types`,
+    whose first item is the main one. `types` is derived from the main type and
+    the secondary ones, so the two can never disagree.
+    """
 
     entry_type: EntryType
+    secondary_types: list[EntryType] = Field(default_factory=list)
+    areas: list[str] = Field(default_factory=list)
     project: str | None = None
     summary: str
     confidence: float = Field(..., ge=0.0, le=1.0)
     tags: list[str] = Field(default_factory=list)
     extra: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _split_types(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or not isinstance(data.get("types"), list) or not data["types"]:
+            return data
+        data = dict(data)
+        listed = data.pop("types")
+        data.setdefault("entry_type", listed[0])
+        data["secondary_types"] = listed
+        return data
+
+    @property
+    def types(self) -> list[EntryType]:
+        """Every type, main one first, without duplicates."""
+        return distinct_types(self.entry_type, self.secondary_types)
+
     def to_structured_json(self) -> str:
         """Serialize the full extraction result to JSON string."""
         return json.dumps(
             {
                 "entry_type": self.entry_type.value,
+                "types": [entry_type.value for entry_type in self.types],
+                "areas": self.areas,
                 "project": self.project,
                 "summary": self.summary,
                 "confidence": self.confidence,

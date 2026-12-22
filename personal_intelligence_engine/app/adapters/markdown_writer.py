@@ -12,6 +12,7 @@ from personal_intelligence_engine.app.domain.schemas import (
     GeneratedFile,
     StructuredEntry,
 )
+from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.domain.types import LOW_CONFIDENCE_THRESHOLD
 
 
@@ -76,6 +77,12 @@ class MarkdownWriter:
         lines.append(f"id: {entry.id}")
         lines.append(f"raw_entry_id: {entry.raw_entry_id}")
         lines.append(f"type: {entry.entry_type.value if hasattr(entry.entry_type, 'value') else entry.entry_type}")
+        types = entry_types(entry.entry_type, entry.structured_json)
+        areas = entry_areas(entry.structured_json)
+        if len(types) > 1:
+            lines.append(f"types: [{', '.join(types)}]")
+        if areas:
+            lines.append(f"areas: [{', '.join(areas)}]")
         lines.append(f"project: {entry.project or 'none'}")
         lines.append(f"confidence: {entry.confidence}")
         lines.append(f"status: {entry.validation_status.value if hasattr(entry.validation_status, 'value') else entry.validation_status}")

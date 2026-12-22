@@ -51,6 +51,7 @@ class AuditAction(str, Enum):
     ENTRY_DELETED = "entry_deleted"
     ENTRY_RESTORED = "entry_restored"
     ENTRIES_PURGED = "entries_purged"
+    AREA_CHANGED = "area_changed"
 
 
 class AuditStatus(str, Enum):

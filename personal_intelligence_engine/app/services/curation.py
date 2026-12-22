@@ -15,7 +15,7 @@ from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 from personal_intelligence_engine.app.domain.types import EntryType
 
 OVERRIDES_KEY = "overrides"
-HUMAN_EDITABLE_FIELDS = ("entry_type", "project", "summary")
+HUMAN_EDITABLE_FIELDS = ("entry_type", "types", "areas", "project", "summary", "tags")
 
 # Reasons reported when reprocessing keeps a value instead of the extractor output.
 ADD_OVERRIDE = "add_override"
@@ -24,10 +24,21 @@ HUMAN_REVIEW = "human_review"
 LEGACY_ENTRY = "legacy_entry"
 
 
-def encode_overrides(project: str | None, entry_type: str | None, tags: list[str] | None) -> str:
+def encode_overrides(
+    project: str | None,
+    types: list[str] | None,
+    tags: list[str] | None,
+    areas: list[str] | None = None,
+) -> str:
     """Serialize add-time overrides for raw_entries.metadata_json (also when empty)."""
-    payload = {OVERRIDES_KEY: {"project": project, "entry_type": entry_type, "tags": list(tags or [])}}
-    return json.dumps(payload, ensure_ascii=False)
+    overrides = {
+        "project": project,
+        "entry_type": types[0] if types else None,
+        "types": list(types or []),
+        "areas": list(areas or []),
+        "tags": list(tags or []),
+    }
+    return json.dumps({OVERRIDES_KEY: overrides}, ensure_ascii=False)
 
 
 def decode_overrides(metadata_json: str | None) -> dict[str, Any] | None:
@@ -41,12 +52,18 @@ def decode_overrides(metadata_json: str | None) -> dict[str, Any] | None:
     overrides = data.get(OVERRIDES_KEY) if isinstance(data, dict) else None
     if not isinstance(overrides, dict):
         return None
-    tags = overrides.get("tags") or []
+    entry_type = overrides.get("entry_type")
     return {
         "project": overrides.get("project"),
-        "entry_type": overrides.get("entry_type"),
-        "tags": [tag for tag in tags if isinstance(tag, str)],
+        # Entries stored before several types existed have only entry_type.
+        "types": _strings(overrides.get("types")) or ([entry_type] if entry_type else []),
+        "areas": _strings(overrides.get("areas")),
+        "tags": _strings(overrides.get("tags")),
     }
+
+
+def _strings(value: Any) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
 def merge_tags(*tag_lists: list[str]) -> list[str]:
@@ -66,15 +83,19 @@ def apply_overrides(
     extraction: ExtractionResult,
     *,
     project: str | None = None,
-    entry_type: str | None = None,
+    types: list[str] | None = None,
+    areas: list[str] | None = None,
     tags: list[str] | None = None,
 ) -> ExtractionResult:
-    """Apply user overrides: project and entry_type replace, tags merge; confidence never changes."""
+    """Apply user overrides: project, types and areas replace, tags merge; confidence never changes."""
     updates: dict[str, Any] = {}
     if project is not None:
         updates["project"] = project
-    if entry_type is not None:
-        updates["entry_type"] = EntryType(entry_type)
+    if types:
+        updates["entry_type"] = EntryType(types[0])
+        updates["secondary_types"] = [EntryType(value) for value in types[1:]]
+    if areas:
+        updates["areas"] = list(areas)
     if tags:
         updates["tags"] = merge_tags(list(extraction.tags), list(tags))
     if not updates:

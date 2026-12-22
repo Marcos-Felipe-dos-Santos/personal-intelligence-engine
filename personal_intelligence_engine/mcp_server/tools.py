@@ -24,12 +24,14 @@ from typing import Any
 
 from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.app.domain.schemas import AuditLogCreate
+from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.domain.types import AuditAction, AuditStatus, EntryType, ValidationStatus
 from personal_intelligence_engine.app.repositories.audit_repository import AuditRepository
 from personal_intelligence_engine.app.repositories.database import Database
 from personal_intelligence_engine.app.repositories.entries_repository import EntriesRepository
 from personal_intelligence_engine.app.repositories.reports_repository import ReportsRepository
 from personal_intelligence_engine.app.services.access_log_service import AccessLog
+from personal_intelligence_engine.app.services.areas_service import AreasService
 from personal_intelligence_engine.app.services.audit_service import AuditService
 from personal_intelligence_engine.app.services.report_service import ReportService
 from personal_intelligence_engine.index.search import MAX_CONTEXT, MAX_TOP_K, get_chunk, search_docs
@@ -213,19 +215,29 @@ class PIETools:
 
     # --- journal -----------------------------------------------------------------------
 
+    def _area(self, area: str | None) -> str | None:
+        if area is None:
+            return None
+        try:
+            return AreasService(_ReadOnlyDB(self._journal)).resolve(area)  # type: ignore[arg-type]
+        except ValueError as exc:
+            raise ToolInputError(str(exc)) from exc
+
     def search_memory(
         self,
         query: str,
         *,
         project: str | None = None,
         entry_type: str | None = None,
+        area: str | None = None,
         top_k: int = DEFAULT_TOP_K,
     ) -> dict:
         def produce() -> tuple[dict, list]:
             text = _check_query(query)
             _check_top_k(top_k)
             _check_enum(entry_type, EntryType, "entry_type")
-            rows = self._entries.search_entries(text, entry_type=entry_type, project=project, limit=top_k)
+            area_id = self._area(area)
+            rows = self._entries.search_entries(text, entry_type=entry_type, project=project, area=area_id, limit=top_k)
             entries = []
             for row in rows:
                 content = " ".join((row["raw_content"] or "").split())
@@ -234,6 +246,8 @@ class PIETools:
                     {
                         "structured_entry_id": row["structured_entry_id"],
                         "entry_type": row["entry_type"],
+                        "types": entry_types(row["entry_type"], row["structured_json"]),
+                        "areas": entry_areas(row["structured_json"]),
                         "project": row["project"],
                         "summary": row["summary"],
                         "validation_status": row["validation_status"],
@@ -246,7 +260,7 @@ class PIETools:
             return {"match": match, "entries": entries}, [e["structured_entry_id"] for e in entries]
 
         return self._run(
-            "search_memory", {"project": project, "entry_type": entry_type, "top_k": top_k}, query, produce
+            "search_memory", {"project": project, "entry_type": entry_type, "area": area, "top_k": top_k}, query, produce
         )
 
     def get_entry(self, structured_entry_id: str) -> dict:
@@ -268,6 +282,8 @@ class PIETools:
             detail = {
                 "structured_entry_id": row["structured_entry_id"],
                 "entry_type": row["entry_type"],
+                "types": entry_types(row["entry_type"], row["structured_json"]),
+                "areas": entry_areas(row["structured_json"]),
                 "project": row["project"],
                 "summary": row["summary"],
                 "tags": structured.get("tags", []),
@@ -290,12 +306,14 @@ class PIETools:
         status: str | None = None,
         project: str | None = None,
         entry_type: str | None = None,
+        area: str | None = None,
         since: str | None = None,
         limit: int = 20,
     ) -> dict:
         def produce() -> tuple[dict, list]:
             _check_enum(status, ValidationStatus, "status")
             _check_enum(entry_type, EntryType, "entry_type")
+            area_id = self._area(area)
             if not 1 <= limit <= MAX_LIST_LIMIT:
                 raise ToolInputError(f"limit must be between 1 and {MAX_LIST_LIMIT}")
             if since is not None:
@@ -304,7 +322,11 @@ class PIETools:
                 except ValueError as exc:
                     raise ToolInputError("since must be a date in YYYY-MM-DD format") from exc
             rows = self._entries.list_entries(
-                entry_type=entry_type, project=project, validation_status=status, limit=MAX_LIST_LIMIT
+                entry_type=entry_type,
+                project=project,
+                area=area_id,
+                validation_status=status,
+                limit=MAX_LIST_LIMIT,
             )
             if since is not None:
                 rows = [row for row in rows if row["created_at"][:10] >= since]
@@ -312,6 +334,8 @@ class PIETools:
                 {
                     "structured_entry_id": row["structured_entry_id"],
                     "entry_type": row["entry_type"],
+                    "types": entry_types(row["entry_type"], row["structured_json"]),
+                    "areas": entry_areas(row["structured_json"]),
                     "project": row["project"],
                     "summary": row["summary"],
                     "validation_status": row["validation_status"],
@@ -321,7 +345,14 @@ class PIETools:
             ]
             return {"entries": entries}, [e["structured_entry_id"] for e in entries]
 
-        params = {"status": status, "project": project, "entry_type": entry_type, "since": since, "limit": limit}
+        params = {
+            "status": status,
+            "project": project,
+            "entry_type": entry_type,
+            "area": area,
+            "since": since,
+            "limit": limit,
+        }
         return self._run("list_entries", params, None, produce)
 
     def report(self, kind: str, *, date: str | None = None, project: str | None = None) -> dict:

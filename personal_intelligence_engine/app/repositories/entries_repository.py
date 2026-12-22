@@ -24,6 +24,10 @@ from personal_intelligence_engine.storage.fts import (
 
 _log = logging.getLogger(__name__)
 
+# Whether a list of the stored payload ($.types, $.areas) has a value.
+_IN_LIST = "EXISTS (SELECT 1 FROM json_each(s.structured_json, '$.{key}') WHERE value = ?)"
+
+
 def _fts_match_source(row: dict, terms: list[str]) -> str:
     """Report the highest-weighted field that contains a query term (same labels as the LIKE search)."""
     fields = (
@@ -283,22 +287,13 @@ class EntriesRepository:
         *,
         entry_type: str | None = None,
         project: str | None = None,
+        area: str | None = None,
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
         """List non-deleted structured entries with optional filters."""
-        clauses: list[str] = ["s.deleted_at IS NULL", "r.deleted_at IS NULL"]
-        params: list[str | int] = []
-
-        if entry_type is not None:
-            clauses.append("s.entry_type = ?")
-            params.append(entry_type)
-        if project is not None:
-            clauses.append("s.project = ?")
-            params.append(project)
-        if validation_status is not None:
-            clauses.append("s.validation_status = ?")
-            params.append(validation_status)
+        clauses, filter_params = self._filters(entry_type, project, area, validation_status)
+        params: list[str | int] = [*filter_params]
 
         where = "WHERE " + " AND ".join(clauses)
 
@@ -358,6 +353,7 @@ class EntriesRepository:
         *,
         entry_type: str | None = None,
         project: str | None = None,
+        area: str | None = None,
         validation_status: str | None = None,
         limit: int = 50,
     ) -> list[dict]:
@@ -370,7 +366,7 @@ class EntriesRepository:
         of the query, which is what makes whole questions work; those rows carry
         match = "any" (the others, "all").
         """
-        filters, filter_params = self._search_filters(entry_type, project, validation_status)
+        filters, filter_params = self._filters(entry_type, project, area, validation_status)
         match, terms, rows = MATCH_ALL, query_terms(query), []
         match_query = build_fts_query(query)
         if match_query is not None:
@@ -389,14 +385,18 @@ class EntriesRepository:
         return rows
 
     @staticmethod
-    def _search_filters(
-        entry_type: str | None, project: str | None, validation_status: str | None
+    def _filters(
+        entry_type: str | None, project: str | None, area: str | None, validation_status: str | None
     ) -> tuple[list[str], list[str]]:
         clauses = ["s.deleted_at IS NULL", "r.deleted_at IS NULL"]
         params: list[str] = []
         if entry_type is not None:
-            clauses.append("s.entry_type = ?")
-            params.append(entry_type)
+            # The column has the main type; the others are in the payload.
+            clauses.append(f"(s.entry_type = ? OR {_IN_LIST.format(key='types')})")
+            params.extend([entry_type, entry_type])
+        if area is not None:
+            clauses.append(_IN_LIST.format(key="areas"))
+            params.append(area)
         if project is not None:
             clauses.append("s.project = ?")
             params.append(project)
@@ -498,17 +498,8 @@ class EntriesRepository:
         with self._db.transaction():
             self._db.execute("DELETE FROM entries_fts;")
             self._db.execute(
-                """
-                INSERT INTO entries_fts (structured_entry_id, summary, project, tags, content)
-                SELECT
-                    s.id,
-                    s.summary,
-                    coalesce(s.project, ''),
-                    (SELECT coalesce(group_concat(value, ' '), '') FROM json_each(s.structured_json, '$.tags')),
-                    r.content
-                FROM structured_entries s
-                JOIN raw_entries r ON r.id = s.raw_entry_id;
-                """
+                "INSERT INTO entries_fts (structured_entry_id, summary, project, tags, content) "
+                "SELECT structured_entry_id, summary, project, tags, content FROM entries_fts_source;"
             )
         row = self._db.fetchone("SELECT COUNT(*) AS n FROM entries_fts;")
         return int(row["n"]) if row is not None else 0

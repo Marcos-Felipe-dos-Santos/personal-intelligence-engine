@@ -74,6 +74,11 @@ def _path_display(path: Path) -> tuple[str, bool]:
     return str(expanded.resolve()), not expanded.is_absolute()
 
 
+def _joined(value: str | list[str] | None) -> str:
+    """A field value for display: lists joined by commas, "-" when empty."""
+    return (", ".join(value) if isinstance(value, list) else value) or "-"
+
+
 _PRESERVED_REASONS = {
     "add_override": "add override",
     "human_edit": "human edit",
@@ -135,14 +140,15 @@ def cli() -> None:
 @click.option("--project", default=None, help="Project name for the entry.")
 @click.option(
     "--type",
-    "entry_type",
-    default=None,
+    "types",
+    multiple=True,
     type=click.Choice(
         [t.value for t in EntryType],
         case_sensitive=False,
     ),
-    help="Entry type override (e.g. decision, idea, problem).",
+    help="Entry type (e.g. decision, idea, problem); repeat for more, main one first.",
 )
+@click.option("--area", "areas", multiple=True, help="Life area (see 'pie areas list'); can be repeated.")
 @click.option(
     "--tag",
     "tags",
@@ -158,7 +164,8 @@ def add(
     text: str,
     source: str,
     project: str | None,
-    entry_type: str | None,
+    types: tuple[str, ...],
+    areas: tuple[str, ...],
     tags: tuple[str, ...],
     auto_approve: bool,
 ) -> None:
@@ -178,7 +185,8 @@ def add(
             text,
             source=source,
             project=project or None,
-            entry_type=entry_type,
+            types=list(types) if types else None,
+            areas=list(areas) if areas else None,
             tags=list(tags) if tags else None,
             auto_approve=auto_approve,
         )
@@ -186,7 +194,9 @@ def add(
         click.echo("[OK] Entry created successfully!")
         click.echo(f"   Entry ID:      {result['entry_id']}")
         click.echo(f"   Structured ID: {result['structured_entry_id']}")
-        click.echo(f"   Type:          {result['entry_type']}")
+        click.echo(f"   Type:          {', '.join(result['types'])}")
+        if result["areas"]:
+            click.echo(f"   Area:          {', '.join(result['areas'])}")
         if result.get("project"):
             click.echo(f"   Project:       {result['project']}")
         click.echo(f"   Confidence:    {result['confidence']:.0%}")
@@ -442,7 +452,8 @@ def review_list() -> None:
             click.echo("")
             click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
             click.echo(f"Raw Entry ID:        {entry['raw_entry_id']}")
-            click.echo(f"Type:                {entry['entry_type']}")
+            click.echo(f"Type:                {_joined(entry['types'])}")
+            click.echo(f"Area:                {_joined(entry['areas'])}")
             click.echo(f"Project:             {entry['project'] or '-'}")
             click.echo(f"Confidence:          {entry['confidence']:.0%}")
             click.echo(f"Created At:          {entry['created_at']}")
@@ -465,7 +476,8 @@ def review_show(structured_entry_id: str) -> None:
 
         click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
         click.echo(f"Raw Entry ID:        {entry['raw_entry_id']}")
-        click.echo(f"Type:                {entry['entry_type']}")
+        click.echo(f"Type:                {_joined(entry['types'])}")
+        click.echo(f"Area:                {_joined(entry['areas'])}")
         click.echo(f"Project:             {entry['project'] or '-'}")
         click.echo(f"Summary:             {entry['summary']}")
         click.echo(f"Confidence:          {entry['confidence']:.0%}")
@@ -548,27 +560,41 @@ def review_approve(structured_entry_id: str) -> None:
 @click.option("--project", default=None, help="New project name.")
 @click.option(
     "--entry-type",
-    "entry_type",
-    default=None,
+    "--type",
+    "types",
+    multiple=True,
     type=click.Choice([t.value for t in EntryType], case_sensitive=False),
-    help="New entry type.",
+    help="New entry type; repeat for more, main one first. Replaces the current ones.",
 )
+@click.option("--area", "areas", multiple=True, help="New life area; can be repeated. Replaces the current ones.")
+@click.option("--tag", "tags", multiple=True, help="New tag; can be repeated. Replaces the current ones.")
+@click.option("--clear-areas", is_flag=True, help="Remove every area.")
+@click.option("--clear-tags", is_flag=True, help="Remove every tag.")
 def review_edit(
     structured_entry_id: str,
     summary: str | None,
     project: str | None,
-    entry_type: str | None,
+    types: tuple[str, ...],
+    areas: tuple[str, ...],
+    tags: tuple[str, ...],
+    clear_areas: bool,
+    clear_tags: bool,
 ) -> None:
     """Edit structured fields of an entry, preserving raw content.
 
-    At least one of --summary, --project, or --entry-type must be provided.
+    At least one field must be provided.
 
     Examples:\n
         pie review edit <id> --summary "Revised summary"\n
-        pie review edit <id> --project PIE --entry-type decision
+        pie review edit <id> --project PIE --entry-type decision\n
+        pie review edit <id> --type decision --type candidate_task --area casa
     """
-    if summary is None and project is None and entry_type is None:
-        raise click.UsageError("Specify at least one field to edit: --summary, --project, --entry-type.")
+    if (areas and clear_areas) or (tags and clear_tags):
+        raise click.UsageError("Use either new values or --clear-areas/--clear-tags, not both.")
+    if summary is None and project is None and not (types or areas or tags or clear_areas or clear_tags):
+        raise click.UsageError(
+            "Specify at least one field to edit: --summary, --project, --entry-type, --area, --tag."
+        )
 
     app: PIEApp | None = None
     try:
@@ -577,7 +603,9 @@ def review_edit(
             structured_entry_id,
             summary=summary,
             project=project,
-            entry_type=entry_type,
+            types=list(types) or None,
+            areas=[] if clear_areas else list(areas) or None,
+            tags=[] if clear_tags else list(tags) or None,
         )
 
         click.echo(f"[OK] {result['message']}")
@@ -589,12 +617,13 @@ def review_edit(
             click.echo(f"   Changed fields:      {', '.join(result['changed_fields'])}")
             before = result["before"]
             after = result["after"]
-            for field in ["summary", "project", "entry_type"]:
+            shown_types = "types" if "types" in result["changed_fields"] else "entry_type"
+            for field in ["summary", "project", shown_types, "areas", "tags"]:
                 if before[field] != after[field]:
                     click.echo("")
                     click.echo(f"   {field.replace('_', ' ').title()}:")
-                    click.echo(f"     Before: {before[field] or '-'}")
-                    click.echo(f"     After:  {after[field] or '-'}")
+                    click.echo(f"     Before: {_joined(before[field])}")
+                    click.echo(f"     After:  {_joined(after[field])}")
     except (ValidationError, ValueError, OSError) as exc:
         raise click.ClickException(_format_cli_error(exc)) from exc
     finally:
@@ -779,11 +808,13 @@ def entries() -> None:
 @entries.command(name="list")
 @click.option("--type", "entry_type", default=None, help="Filter by entry type.")
 @click.option("--project", default=None, help="Filter by project.")
+@click.option("--area", default=None, help="Filter by life area (see 'pie areas list').")
 @click.option("--status", "validation_status", default=None, help="Filter by validation status.")
 @click.option("--limit", default=50, show_default=True, type=int, help="Maximum entries to show.")
 def entries_list(
     entry_type: str | None,
     project: str | None,
+    area: str | None,
     validation_status: str | None,
     limit: int,
 ) -> None:
@@ -800,6 +831,7 @@ def entries_list(
         results = app.list_entries(
             entry_type=entry_type,
             project=project,
+            area=area,
             validation_status=validation_status,
             limit=limit,
         )
@@ -812,7 +844,8 @@ def entries_list(
             click.echo("")
             click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
             click.echo(f"Raw Entry ID:        {entry['raw_entry_id']}")
-            click.echo(f"Type:                {entry['entry_type']}")
+            click.echo(f"Type:                {_joined(entry['types'])}")
+            click.echo(f"Area:                {_joined(entry['areas'])}")
             click.echo(f"Project:             {entry['project'] or '-'}")
             click.echo(f"Confidence:          {entry['confidence']:.0%}")
             click.echo(f"Validation:          {entry['validation_status']}")
@@ -840,7 +873,8 @@ def entries_show(structured_entry_id: str) -> None:
 
         click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
         click.echo(f"Raw Entry ID:        {entry['raw_entry_id']}")
-        click.echo(f"Type:                {entry['entry_type']}")
+        click.echo(f"Type:                {_joined(entry['types'])}")
+        click.echo(f"Area:                {_joined(entry['areas'])}")
         click.echo(f"Project:             {entry['project'] or '-'}")
         click.echo(f"Summary:             {entry['summary']}")
         click.echo(f"Confidence:          {entry['confidence']:.0%}")
@@ -951,9 +985,8 @@ def entries_reprocess(
                     if field == "confidence":
                         before_str = f"{before:.0%}"
                         after_str = f"{after:.0%}"
-                    elif field == "tags":
-                        before_str = ", ".join(before) if before else "-"
-                        after_str = ", ".join(after) if after else "-"
+                    elif isinstance(after, list):
+                        before_str, after_str = _joined(before), _joined(after)
 
                     click.echo(f"  - {field.replace('_', ' ').title()}: {before_str} -> {after_str}")
             click.echo("")
@@ -1128,12 +1161,14 @@ def entries_purge(days_old: int, force: bool) -> None:
 @click.argument("query")
 @click.option("--type", "entry_type", default=None, help="Filter by entry type.")
 @click.option("--project", default=None, help="Filter by project.")
+@click.option("--area", default=None, help="Filter by life area (see 'pie areas list').")
 @click.option("--status", "validation_status", default=None, help="Filter by validation status.")
 @click.option("--limit", default=50, show_default=True, type=int, help="Maximum results to show.")
 def search(
     query: str,
     entry_type: str | None,
     project: str | None,
+    area: str | None,
     validation_status: str | None,
     limit: int,
 ) -> None:
@@ -1153,6 +1188,7 @@ def search(
             query,
             entry_type=entry_type,
             project=project,
+            area=area,
             validation_status=validation_status,
             limit=limit,
         )
@@ -1167,7 +1203,8 @@ def search(
             click.echo("")
             click.echo(f"Structured Entry ID: {entry['structured_entry_id']}")
             click.echo(f"Raw Entry ID:        {entry['raw_entry_id']}")
-            click.echo(f"Type:                {entry['entry_type']}")
+            click.echo(f"Type:                {_joined(entry['types'])}")
+            click.echo(f"Area:                {_joined(entry['areas'])}")
             click.echo(f"Project:             {entry['project'] or '-'}")
             click.echo(f"Confidence:          {entry['confidence']:.0%}")
             click.echo(f"Validation:          {entry['validation_status']}")
@@ -1289,11 +1326,13 @@ def export_markdown() -> None:
 
 
 # Command groups that live in their own modules (imported here so `cli` knows them).
+from personal_intelligence_engine.app.cli.areas_commands import areas_group  # noqa: E402
 from personal_intelligence_engine.app.cli.audit_commands import audit_group  # noqa: E402
 from personal_intelligence_engine.app.cli.index_commands import evaluate_retrieval, index_group  # noqa: E402
 
 cli.add_command(index_group)
 cli.add_command(audit_group)
+cli.add_command(areas_group)
 
 
 @cli.group(name="mcp")
