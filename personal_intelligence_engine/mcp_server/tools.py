@@ -114,8 +114,7 @@ class PIETools:
         # MCP SDKs call tools from worker threads and sqlite3 connections are bound to
         # their thread, so each call opens its own connections, one call at a time.
         self._lock = threading.Lock()
-        self._journal: sqlite3.Connection | None = None
-        self._entries: EntriesRepository | None = None
+        self._journal_conn: sqlite3.Connection | None = None
         self._log: AccessLog | None = None
         self._writer: Database | None = None
 
@@ -152,17 +151,26 @@ class PIETools:
     ) -> dict:
         with self._lock:
             writer = Database(self._config)
-            journal = connect_readonly(self._config.database_path)
-            self._journal = journal
-            self._entries = EntriesRepository(_ReadOnlyDB(journal))  # type: ignore[arg-type]
             self._log = AccessLog(writer, self._config.audit_key_path)
             self._writer = writer
             try:
                 return self._run_locked(tool, params, query, produce)
             finally:
-                self._journal = self._entries = self._log = self._writer = None
-                journal.close()
+                if self._journal_conn is not None:
+                    self._journal_conn.close()
+                self._journal_conn = self._log = self._writer = None
                 writer.close()
+
+    @property
+    def _journal(self) -> sqlite3.Connection:
+        """Read-only connection to the diary, opened on first use: document tools never open it."""
+        if self._journal_conn is None:
+            self._journal_conn = connect_readonly(self._config.database_path)
+        return self._journal_conn
+
+    @property
+    def _entries(self) -> EntriesRepository:
+        return EntriesRepository(_ReadOnlyDB(self._journal))  # type: ignore[arg-type]
 
     def _run_locked(
         self,

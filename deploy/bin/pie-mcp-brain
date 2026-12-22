@@ -1,0 +1,11 @@
+#!/bin/sh
+# MCP server over SSH for the second brain: indexed documents only.
+# Forced command of a dedicated key, so the key decides the scope, not the client:
+#   ssh -T -o BatchMode=yes pie-brain
+# stdout belongs to the MCP protocol: this script must never print to it.
+set -eu
+umask 077
+: "${PIE_HOME:=/srv/pie}"
+: "${PIE_VENV:=/opt/pie/.venv}"
+export PIE_HOME
+exec "$PIE_VENV/bin/pie-mcp" --scope brain

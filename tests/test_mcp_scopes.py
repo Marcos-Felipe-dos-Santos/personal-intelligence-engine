@@ -16,8 +16,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 BRAIN_TOOLS = {"search_docs", "get_chunk"}
 DIARY_TOOLS = {"search_memory", "get_entry", "list_entries", "report"}
 
-pytestmark = pytest.mark.xfail(strict=True, reason="a single MCP server exposes the diary and the documents")
-
 
 @pytest.fixture
 def config(tmp_path):

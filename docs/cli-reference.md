@@ -168,15 +168,16 @@ Indexes Markdown, text and PDF files from a folder (for example one synced by Sy
 
 ```bash
 uv sync --frozen --extra mcp     # or: pip install 'personal-intelligence-engine[mcp]'
-pie-mcp                          # same as: pie mcp serve
+pie-mcp                          # second brain; same as: pie mcp serve
+pie-mcp --scope diary            # the diary, as a separate server
 ```
 
-`pie-mcp` is a stdio MCP server with six tools: `search_memory`, `get_entry` and `list_entries` read the journal; `search_docs` and `get_chunk` read the document index with evidence spans; `report` writes a report exactly like `pie report`. Reads use read-only connections, so a missing database is reported instead of created; the server refuses to start without `pie.db` or with pending migrations. Every call is written to the MCP access log first (fail-closed: if the row cannot be written, the result is withheld). Results are capped (20 hits, 4,000 characters per entry or chunk, 12,000 per report). Nothing listens on the network: the client starts the server, locally or over SSH:
+`pie-mcp` is a stdio MCP server that serves one scope per process. `brain` (the default) has `search_docs` and `get_chunk`, which read the document index with evidence spans. `diary` has `search_memory`, `get_entry` and `list_entries`, which read the journal, and `report`, which writes a report exactly like `pie report`. A client connected to the brain cannot reach the diary. Reads use read-only connections, so a missing database is reported instead of created; the server refuses to start without `pie.db` or with pending migrations. Every call is written to the MCP access log first (fail-closed: if the row cannot be written, the result is withheld). Results are capped (20 hits, 4,000 characters per entry or chunk, 12,000 per report). Nothing listens on the network: the client starts the server, locally or over SSH:
 
 ```json
-{ "mcpServers": { "pie": {
+{ "mcpServers": { "pie-brain": {
     "command": "ssh",
-    "args": ["-T", "-o", "BatchMode=yes", "pie-mcp", "/opt/pie/bin/pie-mcp-wrapper"]
+    "args": ["-T", "-o", "BatchMode=yes", "pie-brain"]
 } } }
 ```
 

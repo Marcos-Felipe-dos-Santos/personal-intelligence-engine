@@ -1,12 +1,19 @@
-"""Stdio MCP server: exposes PIETools to a client such as Claude Desktop or Claude Code.
+"""Stdio MCP servers for a client such as Claude Desktop or Claude Code, one per scope.
+
+- `brain` (default): the document index, search_docs and get_chunk;
+- `diary`: the journal, search_memory, get_entry, list_entries and report.
+
+A process serves a single scope, so a client connected to the brain has no way
+to reach the diary (ADR-0008).
 
 stdout carries only JSON-RPC: logging goes to stderr and is configured before
 anything else runs. Started directly or over SSH:
-    ssh -T mac-homelab /opt/pie/bin/pie-mcp-wrapper
+    ssh -T mac-homelab /opt/pie/bin/pie-mcp-brain
 """
 
 from __future__ import annotations
 
+import argparse
 import logging
 import sys
 from collections.abc import Callable
@@ -28,11 +35,17 @@ from personal_intelligence_engine.mcp_server.tools import (
 Query = Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS, description="Search words (pt-BR or English).")]
 TopK = Annotated[int, Field(ge=1, le=20, description="Maximum number of results.")]
 
-INSTRUCTIONS = (
-    "PIE is the user's local, curated memory. search_memory/get_entry/list_entries read the reviewed journal; "
-    "search_docs/get_chunk read notes and documents from synced folders, with evidence spans (file, section, "
-    "character offsets) that should be cited. report writes a report like 'pie report'. Every call is logged "
-    "without the query text."
+DEFAULT_SCOPE = "brain"
+
+BRAIN_INSTRUCTIONS = (
+    "PIE's second brain: notes, documents and project docs from the user's synced folders. "
+    "search_docs/get_chunk return evidence spans (file, section, character offsets) that should be cited. "
+    "The user's diary is a separate server and is not reachable from here. Every call is logged without the query text."
+)
+DIARY_INSTRUCTIONS = (
+    "The user's personal diary, connected only when they want it. search_memory/get_entry/list_entries read entries; "
+    "report writes a report like 'pie report'. Do not copy diary content into files or other tools unless the user "
+    "asks. Every call is logged without the query text."
 )
 
 
@@ -47,13 +60,25 @@ def _guard(call: Callable[[], dict]) -> dict:
         raise ToolError("PIE could not record this access, so the result was withheld; try again") from exc
 
 
-def build_server(config: Config | None = None, tools: PIETools | None = None) -> Any:
-    """Create the MCPServer with the six PIE tools. Raises StartupError if pie.db is not usable."""
+def build_server(config: Config | None = None, tools: PIETools | None = None, *, scope: str = DEFAULT_SCOPE) -> Any:
+    """Create the MCPServer of one scope. Raises StartupError if pie.db is not usable.
+
+    The default is the brain: serving the diary always takes an explicit choice.
+    """
+    if scope not in SCOPES:
+        raise ValueError(f"unknown scope {scope!r}; choose one of: {', '.join(SCOPES)}")
     from mcp.server import MCPServer
-    from mcp.types import ToolAnnotations
 
     pie = tools or PIETools.open(config)
-    server = MCPServer(name="pie", title="PIE — Personal Intelligence Engine", instructions=INSTRUCTIONS)
+    title, instructions, register = SCOPES[scope]
+    server = MCPServer(name=f"pie-{scope}", title=title, instructions=instructions)
+    register(server, pie)
+    return server
+
+
+def _register_diary(server: Any, pie: PIETools) -> None:
+    from mcp.types import ToolAnnotations
+
     read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
     @server.tool(annotations=read_only, structured_output=True)
@@ -99,6 +124,12 @@ def build_server(config: Config | None = None, tools: PIETools | None = None) ->
         """Generate a report like 'pie report' (writes the Markdown file and records it); returns its Markdown."""
         return _guard(lambda: pie.report(kind, date=date, project=project))
 
+
+def _register_brain(server: Any, pie: PIETools) -> None:
+    from mcp.types import ToolAnnotations
+
+    read_only = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
     @server.tool(annotations=read_only, structured_output=True)
     def search_docs(query: Query, source: str | None = None, top_k: TopK = DEFAULT_TOP_K) -> dict[str, Any]:
         """Search indexed notes and documents; each hit has file, section, character offsets and a snippet.
@@ -112,10 +143,17 @@ def build_server(config: Config | None = None, tools: PIETools | None = None) ->
         """One indexed chunk by id, with up to two neighbouring chunks on each side."""
         return _guard(lambda: pie.get_chunk(chunk_id, context=context))
 
-    return server
+
+SCOPES: dict[str, tuple[str, str, Callable[[Any, PIETools], None]]] = {
+    "brain": ("PIE — second brain", BRAIN_INSTRUCTIONS, _register_brain),
+    "diary": ("PIE — diary", DIARY_INSTRUCTIONS, _register_diary),
+}
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="pie-mcp", description="PIE MCP server over stdio.")
+    parser.add_argument("--scope", choices=list(SCOPES), default=DEFAULT_SCOPE, help="what to serve (default: brain)")
+    scope = parser.parse_args(argv).scope
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="pie-mcp %(levelname)s %(message)s")
     from personal_intelligence_engine.app.config import load_environment
     from personal_intelligence_engine.storage.filesystem import apply_private_umask
@@ -123,7 +161,7 @@ def main() -> None:
     apply_private_umask()
     load_environment()
     try:
-        server = build_server(Config())
+        server = build_server(Config(), scope=scope)
     except ImportError:
         print("pie-mcp needs the 'mcp' extra: pip install 'personal-intelligence-engine[mcp]'", file=sys.stderr)
         raise SystemExit(2) from None

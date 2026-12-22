@@ -1302,11 +1302,18 @@ def mcp_group() -> None:
 
 
 @mcp_group.command(name="serve")
-def mcp_serve() -> None:
+@click.option(
+    "--scope",
+    type=click.Choice(["brain", "diary"]),
+    default="brain",
+    show_default=True,
+    help="brain: indexed documents; diary: journal entries and reports.",
+)
+def mcp_serve(scope: str) -> None:
     """Run the stdio MCP server (same as 'pie-mcp'); stdout is reserved for the protocol."""
     from personal_intelligence_engine.mcp_server.server import main as serve
 
-    serve()
+    serve(["--scope", scope])
 evaluate.add_command(evaluate_retrieval)
 
 

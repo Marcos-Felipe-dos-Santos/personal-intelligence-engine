@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
-SCRIPTS = ["pie", "pie-mcp-wrapper", "pie-ingest-all"]
+SCRIPTS = ["pie", "pie-mcp-brain", "pie-mcp-diary", "pie-ingest-all"]
 UNITS = ["pie-ingest.service", "pie-ingest.timer", "pie-backup.service", "pie-backup.timer"]
 
 
@@ -27,8 +27,9 @@ def test_wrappers_are_posix_sh_with_private_umask(name):
         subprocess.run(["sh", "-n", str(path)], check=True)
 
 
-def test_mcp_wrapper_never_writes_to_stdout():
-    text = (DEPLOY / "bin" / "pie-mcp-wrapper").read_text(encoding="utf-8")
+@pytest.mark.parametrize("name", ["pie-mcp-brain", "pie-mcp-diary"])
+def test_mcp_wrappers_never_write_to_stdout(name):
+    text = (DEPLOY / "bin" / name).read_text(encoding="utf-8")
     code = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     assert not any(line.lstrip().startswith(("echo", "printf")) and ">&2" not in line for line in code)
     assert code[-1].startswith("exec ")

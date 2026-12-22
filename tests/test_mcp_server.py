@@ -188,12 +188,13 @@ def test_mcp_server_lists_and_calls_tools_in_memory(config, populated):
     from personal_intelligence_engine.mcp_server.server import build_server
 
     async def run():
-        server = build_server(config)
-        async with Client(server) as client:
+        async with Client(build_server(config, scope="brain")) as client:
             names = {tool.name for tool in (await client.list_tools()).tools}
             ok = await client.call_tool("search_docs", {"query": "roteador"})
+        async with Client(build_server(config, scope="diary")) as client:
+            names |= {tool.name for tool in (await client.list_tools()).tools}
             bad = await client.call_tool("get_entry", {"structured_entry_id": "nao-existe"})
-            return names, ok, bad
+        return names, ok, bad
 
     names, ok, bad = asyncio.run(run())
 
@@ -214,7 +215,7 @@ def test_stdout_only_jsonrpc(config, populated):
         "PYTHONPATH": str(_REPO_ROOT),
     }
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "personal_intelligence_engine.mcp_server"], env=env
+        command=sys.executable, args=["-m", "personal_intelligence_engine.mcp_server", "--scope", "diary"], env=env
     )
 
     async def run():
@@ -225,5 +226,5 @@ def test_stdout_only_jsonrpc(config, populated):
 
     names, result = asyncio.run(run())
 
-    assert "search_docs" in names
+    assert "search_memory" in names
     assert not result.is_error
