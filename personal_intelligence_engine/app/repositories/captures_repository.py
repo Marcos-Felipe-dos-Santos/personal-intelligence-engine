@@ -139,5 +139,18 @@ class CapturesRepository:
         )
         self._db.commit()
 
+    def private_until(self, channel: str) -> int | None:
+        """Until when (Unix seconds) the next message of this channel is private."""
+        row = self._db.fetchone("SELECT private_until FROM channel_state WHERE channel = ?;", (channel,))
+        return row["private_until"] if row is not None else None
+
+    def set_private_until(self, channel: str, until: int | None) -> None:
+        self._db.execute(
+            "INSERT INTO channel_state (channel, private_until) VALUES (?, ?) "
+            "ON CONFLICT (channel) DO UPDATE SET private_until = excluded.private_until;",
+            (channel, until),
+        )
+        self._db.commit()
+
     def channels(self) -> list[dict]:
         return [dict(row) for row in self._db.fetchall("SELECT * FROM channel_state ORDER BY channel;")]

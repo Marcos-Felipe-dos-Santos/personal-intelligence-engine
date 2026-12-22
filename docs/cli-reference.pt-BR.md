@@ -71,7 +71,8 @@ PIE_EXTRACTOR_BACKEND=claude,local
 - A mensagem é salva antes de ser confirmada ao Telegram, então uma queda não perde nem repete nada. A categorização roda em outra thread; se a IA estiver fora, o bot avisa e arquiva depois.
 - Cada entrada arquivada vem com botões: **Tipo** e **Área** (várias escolhas, salvas juntas com "Pronto"), **Projeto**, **Apagar** (com "Desfazer") e, quando a IA ficou em dúvida, **Está certo**. Correções contam como edição humana, então o reprocessamento as mantém, e tiram a entrada da revisão.
 - `/hoje`, `/buscar palavras` e `/pendentes` consultam as entradas. As privadas só são contadas.
-- Áudio, foto e edição não são guardados, e o bot avisa.
+- Áudio, foto e edição não são guardados, e o bot avisa. Editar uma mensagem para começar com `privado:` marca a entrada como privada, e o bot diz se foi antes de a IA poder ler.
+- `privado:` mandado sozinho vale para a próxima mensagem, por 10 minutos. O Telegram divide textos longos, então as partes que chegam até um minuto depois de uma mensagem privada longa também são privadas.
 - As mensagens passam pelos servidores do Telegram, inclusive as que começam com `privado:`, e conversas com bots não têm criptografia de ponta a ponta. Nunca mande senhas. O Telegram descarta mensagens que esperam o bot por mais de 24 horas.
 
 ### Revisar e editar entradas
@@ -197,6 +198,7 @@ A busca usa um índice SQLite FTS5 sobre resumo, projeto, tags e conteúdo bruto
 pie index ingest ~/Sync/notas --source notas
 pie index stats
 pie index rebuild-search-index   # só para reparo
+pie index remove notas           # esquece uma fonte; os arquivos dela não mudam
 pie index search "backup do servidor"
 pie index search "acao" --source notas --top-k 5
 ```
@@ -215,7 +217,7 @@ pie-mcp                          # segundo cérebro; o mesmo que: pie mcp serve
 pie-mcp --scope diary            # o diário, como servidor separado
 ```
 
-O `pie-mcp` é um servidor MCP via stdio que atende um escopo por processo. O `brain` (padrão) tem `search_docs` e `get_chunk`, que leem o índice de documentos com evidence spans. O `diary` tem `search_memory`, `get_entry` e `list_entries`, que leem o diário, e `report`, que grava um relatório igual ao `pie report`. Um cliente ligado ao cérebro não alcança o diário. As leituras usam conexões só leitura, então um banco ausente é informado em vez de criado; o servidor se recusa a iniciar sem `pie.db` ou com migration pendente. Toda chamada é gravada antes no log de acesso do MCP (fail-closed: se a linha não puder ser gravada, o resultado não é devolvido). Os resultados têm teto (20 resultados, 4.000 caracteres por entrada ou trecho, 12.000 por relatório). Nada fica escutando na rede: o cliente inicia o servidor, localmente ou via SSH:
+O `pie-mcp` é um servidor MCP via stdio que atende um escopo por processo. O `brain` (padrão) tem `search_docs` e `get_chunk`, que leem o índice de documentos com evidence spans. O `diary` tem `search_memory`, `get_entry` e `list_entries`, que leem o diário, e `report`, que grava um relatório como o `pie report`, mas sem as entradas privadas, num arquivo separado `*_without_private.md`. Um cliente ligado ao cérebro não alcança o diário. As leituras usam conexões só leitura, então um banco ausente é informado em vez de criado; o servidor se recusa a iniciar sem `pie.db` ou com migration pendente. Toda chamada é gravada antes no log de acesso do MCP (fail-closed: se a linha não puder ser gravada, o resultado não é devolvido). Os resultados têm teto (20 resultados, 4.000 caracteres por entrada ou trecho, 12.000 por relatório). Nada fica escutando na rede: o cliente inicia o servidor, localmente ou via SSH:
 
 ```json
 { "mcpServers": { "pie-brain": {
@@ -378,7 +380,9 @@ O backend `local` fala com qualquer servidor compatível com a API da OpenAI (`/
 
 Numa cadeia, o próximo backend só roda se o anterior falhar. Terminar com `fake` classifica a falha por palavras-chave na hora; sem o `fake`, a entrada espera na [fila](#fila-de-captura) até a IA voltar.
 
-**Entradas privadas.** Comece o texto com `privado:` e ele nunca vai para um backend remoto, nem numa nova tentativa ou num reprocessamento. Se houver um backend local na cadeia, ele cuida; se não, a entrada é classificada por palavras-chave e espera revisão. Entradas privadas também ficam fora do servidor MCP do diário e dos relatórios que ele grava, e os projetos delas não são citados para o modelo.
+**Entradas privadas.** Comece o texto com `privado` (os dois-pontos são opcionais; em `privada`, obrigatórios) e ele nunca vai para um backend remoto, nem numa nova tentativa ou num reprocessamento. Se houver um backend local na cadeia, ele cuida; se não, a entrada é classificada por palavras-chave e espera revisão. Entradas privadas também ficam fora do servidor MCP do diário e dos relatórios que ele grava, e os projetos delas não são citados para o modelo.
+
+A auditoria tem uma linha para cada backend que recebeu o texto, inclusive o que falhou antes de outro responder e a simulação (dry run) do reprocessamento. Enquanto a entrada espera na fila, as tentativas que falharam são só contadas ali.
 
 Compare os backends em 32 mensagens inventadas, no estilo de chat:
 

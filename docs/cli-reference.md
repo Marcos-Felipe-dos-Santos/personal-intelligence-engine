@@ -140,7 +140,8 @@ PIE_EXTRACTOR_BACKEND=claude,local
 - A message is saved before it is confirmed to Telegram, so a crash neither loses nor repeats it. Categorization happens in another thread; if the AI is down, the bot says so and files the message later.
 - Each filed entry has buttons: **Tipo** and **Área** (several choices, saved together with "Pronto"), **Projeto**, **Apagar** (with "Desfazer") and, when the AI was in doubt, **Está certo**. Corrections count as human edits, so reprocessing keeps them, and they take the entry out of review.
 - `/hoje`, `/buscar words` and `/pendentes` look up entries. Private entries are only counted.
-- Voice, photos and edits are not saved, and the bot says it.
+- Voice, photos and edits are not saved, and the bot says it. Editing a message to start with `privado:` marks the entry as private, and the bot says whether that was before the AI could read it.
+- `privado:` sent alone covers the next message, for 10 minutes. Telegram splits long texts, so the parts that follow a long private message within a minute are private too.
 - Messages pass through Telegram's servers, including the ones starting with `privado:`, and bot chats are not end-to-end encrypted. Never send passwords. Telegram drops messages that wait more than 24 hours for the bot.
 
 ### Edit an entry under review
@@ -202,6 +203,7 @@ Search uses a SQLite FTS5 index over summary, project, tags and raw content. It 
 pie index ingest ~/Sync/notes --source notes
 pie index stats
 pie index rebuild-search-index   # repair only
+pie index remove notes           # forget a source; its files are not touched
 pie index search "backup do servidor"
 pie index search "acao" --source notes --top-k 5
 ```
@@ -220,7 +222,7 @@ pie-mcp                          # second brain; same as: pie mcp serve
 pie-mcp --scope diary            # the diary, as a separate server
 ```
 
-`pie-mcp` is a stdio MCP server that serves one scope per process. `brain` (the default) has `search_docs` and `get_chunk`, which read the document index with evidence spans. `diary` has `search_memory`, `get_entry` and `list_entries`, which read the journal, and `report`, which writes a report exactly like `pie report`. A client connected to the brain cannot reach the diary. Reads use read-only connections, so a missing database is reported instead of created; the server refuses to start without `pie.db` or with pending migrations. Every call is written to the MCP access log first (fail-closed: if the row cannot be written, the result is withheld). Results are capped (20 hits, 4,000 characters per entry or chunk, 12,000 per report). Nothing listens on the network: the client starts the server, locally or over SSH:
+`pie-mcp` is a stdio MCP server that serves one scope per process. `brain` (the default) has `search_docs` and `get_chunk`, which read the document index with evidence spans. `diary` has `search_memory`, `get_entry` and `list_entries`, which read the journal, and `report`, which writes a report like `pie report` but without private entries, to a separate `*_without_private.md` file. A client connected to the brain cannot reach the diary. Reads use read-only connections, so a missing database is reported instead of created; the server refuses to start without `pie.db` or with pending migrations. Every call is written to the MCP access log first (fail-closed: if the row cannot be written, the result is withheld). Results are capped (20 hits, 4,000 characters per entry or chunk, 12,000 per report). Nothing listens on the network: the client starts the server, locally or over SSH:
 
 ```json
 { "mcpServers": { "pie-brain": {
@@ -385,7 +387,9 @@ The `local` backend talks to any OpenAI-compatible server (`/v1/chat/completions
 
 In a chain, the next backend runs only if the previous one fails. Ending it with `fake` means a failure is classified by keywords right away; leaving `fake` out keeps the entry in the [queue](#capture-queue) until the AI is back.
 
-**Private entries.** Start the text with `privado:` and it never goes to a remote backend, not even in a retry or a reprocess. A local backend in the chain handles it; without one, it is classified by keywords and waits for review. Private entries are also left out of the diary MCP server and of the reports it writes, and their projects are not named to the model.
+**Private entries.** Start the text with `privado` (the colon is optional; `privada` needs it) and it never goes to a remote backend, not even in a retry or a reprocess. A local backend in the chain handles it; without one, it is classified by keywords and waits for review. Private entries are also left out of the diary MCP server and of the reports it writes, and their projects are not named to the model.
+
+The audit log has a row for every backend that got the text, including one that failed before another answered and a reprocess dry run. While an entry waits in the queue, failed attempts are only counted there.
 
 Compare backends on 32 invented chat-style messages:
 

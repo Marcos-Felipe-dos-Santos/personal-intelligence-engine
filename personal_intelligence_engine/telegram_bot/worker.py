@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 
 from personal_intelligence_engine.app.main import PIEApp
@@ -16,9 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 class Worker:
-    def __init__(self, api: TelegramAPI, app: PIEApp) -> None:
+    def __init__(self, api: TelegramAPI, app: PIEApp, *, answering: threading.RLock | None = None) -> None:
         self._api = api
         self._app = app
+        self._answering = answering or threading.RLock()  # see Receiver
 
     def step(self, *, now: datetime | None = None) -> bool:
         """File one capture, then send every answer still owed. Returns whether there was anything to do.
@@ -27,11 +29,12 @@ class Worker:
         only delays them.
         """
         item = self._app.queue.process_next(now=now)
-        if item is not None and item.state == QUEUED:
-            self._tell_waiting(item.raw_entry_id)
-        owed = self._app.captures_repo.unanswered(CHANNEL)
-        for capture in owed:
-            self._answer(capture)
+        with self._answering:
+            if item is not None and item.state == QUEUED:
+                self._tell_waiting(item.raw_entry_id)
+            owed = self._app.captures_repo.unanswered(CHANNEL)
+            for capture in owed:
+                self._answer(capture)
         return item is not None or bool(owed)
 
     def _tell_waiting(self, raw_entry_id: str) -> None:

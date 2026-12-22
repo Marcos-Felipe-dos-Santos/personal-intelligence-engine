@@ -53,6 +53,7 @@ from personal_intelligence_engine.app.services.curation import (
     decode_overrides,
     encode_overrides,
     is_private,
+    is_private_late,
     merge_tags,
 )
 from personal_intelligence_engine.app.services.extraction_service import ExtractionService
@@ -203,6 +204,7 @@ class PIEApp:
         return {
             **self._entry_result(structured),
             "private": is_private(raw["metadata_json"]),
+            "private_late": is_private_late(raw["metadata_json"]),
             "deleted": raw["deleted_at"] is not None,
         }
 
@@ -271,23 +273,13 @@ class PIEApp:
             tags=tags,
         )
 
-        answered_by = extraction.provenance or self.extraction.provenance()
-
         structured = None
         try:
             with self.db.transaction():
                 # Again under the write lock: another worker may have finished meanwhile.
                 self._ensure_not_structured(raw)
                 # Audit: extraction completed
-                self.audit.log(
-                    AuditLogCreate(
-                        raw_entry_id=raw.id,
-                        action=AuditAction.EXTRACTION_COMPLETED,
-                        actor="system",
-                        **answered_by.model_dump(),
-                        status=AuditStatus.SUCCESS,
-                    )
-                )
+                self.audit.log_extraction(raw.id, extraction)
 
                 # 3. Validate and save structured entry
                 structured = self.validation.validate_and_save(raw.id, extraction)
@@ -655,7 +647,6 @@ class PIEApp:
         if types is not None and not types:
             raise ValueError("an entry needs at least one type.")
         new_types = _check_types(types) if types is not None else None
-        new_areas = _check_areas(self.areas.require(areas)) if areas is not None else None
         # get_entry_detail enforces deleted_at IS NULL on both tables, so it
         # naturally blocks edits on soft-deleted entries and provides raw_content.
         detail = self.entries_repo.get_entry_detail(structured_entry_id)
@@ -672,6 +663,11 @@ class PIEApp:
         # Parse current structured_json to keep embedded fields in sync
         payload = payload_of(structured.structured_json)
         before = _editable_fields(structured)
+        new_areas = None
+        if areas is not None:
+            # An area archived since can stay on the entry, but not be added to it.
+            resolved = [area if area in before["areas"] else self.areas.resolve(area) for area in areas]
+            new_areas = _check_areas(list(dict.fromkeys(resolved)))
 
         new_summary = summary if summary is not None else structured.summary
         new_project = (project.strip() or None) if project is not None else structured.project
@@ -872,7 +868,7 @@ class PIEApp:
 
     # --- Delete / Restore / Purge ---
 
-    def delete_entry(self, structured_entry_id: str) -> dict:
+    def delete_entry(self, structured_entry_id: str, *, method: str = "cli") -> dict:
         """Soft-delete an entry by structured entry ID."""
         deleted_at = datetime.now(UTC).isoformat()
         with self.db.transaction():
@@ -884,7 +880,7 @@ class PIEApp:
                     raw_entry_id=raw_entry_id,
                     action=AuditAction.ENTRY_DELETED,
                     actor="user",
-                    method="cli",
+                    method=method,
                     status=AuditStatus.SUCCESS,
                 )
             )
@@ -895,7 +891,7 @@ class PIEApp:
             "message": "Entry soft-deleted. Use 'pie entries restore' to undo.",
         }
 
-    def restore_entry(self, structured_entry_id: str) -> dict:
+    def restore_entry(self, structured_entry_id: str, *, method: str = "cli") -> dict:
         """Restore a soft-deleted entry by structured entry ID."""
         with self.db.transaction():
             raw_entry_id = self.entries_repo.restore_entry(structured_entry_id)
@@ -906,7 +902,7 @@ class PIEApp:
                     raw_entry_id=raw_entry_id,
                     action=AuditAction.ENTRY_RESTORED,
                     actor="user",
-                    method="cli",
+                    method=method,
                     status=AuditStatus.SUCCESS,
                 )
             )

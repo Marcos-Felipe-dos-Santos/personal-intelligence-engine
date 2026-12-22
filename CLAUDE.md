@@ -13,7 +13,7 @@ Python 3.13+ + Click + SQLite + Pydantic. Sem nuvem obrigatória. Dependências 
 - CLI: `pie doctor`, `pie add`, `pie entries list`, `pie search`, `pie review`,
   `pie review edit`, `pie areas`, `pie queue`, `pie bot` (`pie-bot`), `pie report`, `pie report decisions`, `pie report tasks`,
   `pie backup create`, `pie backup prune`, `pie export`, `pie entries reprocess`,
-  `pie entries rebuild-search-index`, `pie index ingest/search/stats/rebuild-search-index`,
+  `pie entries rebuild-search-index`, `pie index ingest/search/stats/remove/rebuild-search-index`,
   `pie audit list/prune`, `pie evaluate extraction/retrieval`, `pie mcp serve` (`pie-mcp`)
 - Referência completa: `docs/cli-reference.pt-BR.md`
 
@@ -51,9 +51,9 @@ Modulos principais:
 - sem acao externa silenciosa
 
 ## Estado atual
-- 526 testes passando com os extras `mcp` e `pdf` (519 sem eles; os POSIX ficam em skip no Windows),
+- 676 testes passando com os extras `mcp` e `pdf` (666 sem eles; os POSIX ficam em skip no Windows),
   ruff limpo, Python 3.13/3.14 no CI
-- PIE Core alpha funcional; indice, MCP e guia do homelab prontos, piloto no servidor pendente
+- PIE Core alpha funcional; indice, MCP, bot do Telegram e guia do homelab prontos, piloto no servidor pendente
 - Em andamento: diario pelo Telegram e segundo cerebro do Claude (`docs/plans/diario-e-cerebro.md`)
 - Proporcao teste/producao ~1.2:1
 

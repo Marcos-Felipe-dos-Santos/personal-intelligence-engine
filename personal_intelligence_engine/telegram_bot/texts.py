@@ -25,12 +25,18 @@ EDITED = (
     "Vi que você editou uma mensagem. O que eu guardei é o texto original, que não muda. "
     "Se a diferença importa, mande como mensagem nova."
 )
+EDITED_UNSAVED = "Essa mensagem não foi guardada. Se quiser guardar o texto, mande como mensagem nova."
+PRIVATE_NEXT = "Certo: a sua próxima mensagem, nos próximos 10 minutos, será privada."
+PRIVATE_IN_TIME = "Marquei como privada: ela não vai para a IA na nuvem. O texto guardado é o original."
+PRIVATE_LATE = (
+    "Marquei como privada daqui em diante, mas a IA já pode ter lido essa mensagem. O texto guardado é o original."
+)
 HELP = (
     "Mande qualquer texto e eu guardo no seu diário, com tipo, área e projeto.\n\n"
     "/hoje: o que entrou hoje\n"
     "/buscar palavras: procura no diário\n"
     "/pendentes: o que espera a sua confirmação\n\n"
-    "Comece com privado: para a mensagem não ir para a IA na nuvem (ela ainda passa pelo Telegram).\n"
+    "Comece com “privado” para a mensagem não ir para a IA na nuvem (ela ainda passa pelo Telegram).\n"
     "Não mande senhas por aqui."
 )
 
@@ -43,6 +49,7 @@ ASK_AGAIN = "Esse menu ficou antigo. Abra de novo pelo botão."
 ASK_QUERY = "Escreva o que procurar depois do comando. Exemplo: /buscar roteador"
 NEEDS_TYPE = "Marque pelo menos um tipo."
 TOO_MANY = "No máximo 3. Desmarque um antes."
+REFUSED = "Não consegui fazer essa mudança."
 GONE = "Essa entrada não está mais no diário."
 DELETED = "Apagado do diário. A sua mensagem continua aqui no chat; apague-a também, se quiser."
 
@@ -71,6 +78,8 @@ def filed(entry: dict, area_names: dict[str, str]) -> str:
     label = " · ".join(part for part in parts if part)
     if entry["private"]:
         # Neither the summary nor the project of a private entry goes back through the chat.
+        if entry["private_late"]:
+            return f"Guardei como privado ({types}). Você marcou depois: a IA na nuvem pode ter lido antes."
         return f"Guardei como privado ({types}). Não passou pela IA na nuvem."
     lines = [f"Guardei como {label}", entry["summary"]]
     question = doubt(entry)

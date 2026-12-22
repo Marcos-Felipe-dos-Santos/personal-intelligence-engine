@@ -30,6 +30,11 @@ class TelegramAPI:
     def __init__(self, token: str) -> None:
         self.__token = token
 
+    @property
+    def bot_id(self) -> str:
+        """The bot's public id, the part of the token before the colon."""
+        return self.__token.partition(":")[0]
+
     def __repr__(self) -> str:
         return "TelegramAPI(token hidden)"
 

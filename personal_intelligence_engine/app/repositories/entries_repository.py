@@ -60,13 +60,16 @@ class EntriesRepository:
         ]
 
     def known_projects(self, limit: int = 40) -> list[str]:
-        """Names of the most used projects, never counting private entries."""
+        """Names of the most used projects, without private entries or names the AI made up and nobody confirmed."""
         rows = self._db.fetchall(
             """
             SELECT s.project, COUNT(*) AS n
             FROM structured_entries s JOIN raw_entries r ON r.id = s.raw_entry_id
             WHERE s.project IS NOT NULL AND s.deleted_at IS NULL
               AND coalesce(json_extract(r.metadata_json, '$.private'), 0) = 0
+              AND (s.validation_status = 'valid' OR NOT EXISTS (
+                SELECT 1 FROM json_each(s.structured_json, '$.extra.doubts') d WHERE d.value = 'new_project'
+              ))
             GROUP BY s.project ORDER BY n DESC, s.project LIMIT ?;
             """,
             (limit,),

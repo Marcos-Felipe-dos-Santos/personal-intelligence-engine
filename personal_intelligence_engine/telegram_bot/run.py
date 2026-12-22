@@ -25,12 +25,12 @@ _TOKEN_REFUSED = (401, 404)
 def run_bot(config: Config, api: TelegramAPI, allowed_user_id: int, stop: threading.Event) -> None:
     """Receive and answer until `stop` is set. Raises TelegramError if Telegram refuses the token."""
     PIEApp(config).close()  # migrate once, before two threads open the database
-    wake = threading.Event()
-    worker = threading.Thread(target=_work, args=(config, api, wake, stop), name="pie-worker", daemon=True)
+    wake, answering = threading.Event(), threading.RLock()
+    worker = threading.Thread(target=_work, args=(config, api, wake, answering, stop), name="pie-worker", daemon=True)
     worker.start()
     app = PIEApp(config)
     try:
-        _receive(Receiver(api, app, allowed_user_id=allowed_user_id, wake_worker=wake), stop)
+        _receive(Receiver(api, app, allowed_user_id=allowed_user_id, wake_worker=wake, answering=answering), stop)
     finally:
         stop.set()
         wake.set()
@@ -57,11 +57,13 @@ def _receive(receiver: Receiver, stop: threading.Event) -> None:
             stop.wait(_delay(exc, failures))
 
 
-def _work(config: Config, api: TelegramAPI, wake: threading.Event, stop: threading.Event) -> None:
+def _work(
+    config: Config, api: TelegramAPI, wake: threading.Event, answering: threading.RLock, stop: threading.Event
+) -> None:
     app = PIEApp(config)
     failures = 0
     try:
-        worker = Worker(api, app)
+        worker = Worker(api, app, answering=answering)
         while not stop.is_set():
             try:
                 busy = worker.step()

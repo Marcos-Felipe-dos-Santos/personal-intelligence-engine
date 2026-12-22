@@ -9,6 +9,8 @@ STRANGER = 99
 class FakeTelegram:
     """Same methods as telegram_bot.api.TelegramAPI; records what the bot sends."""
 
+    bot_id = "1"
+
     def __init__(self) -> None:
         self.updates: list[dict] = []
         self.sent: list[dict] = []  # messages as they look now, after edits

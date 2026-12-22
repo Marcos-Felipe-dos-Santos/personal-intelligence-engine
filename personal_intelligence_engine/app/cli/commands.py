@@ -480,7 +480,8 @@ def _build_evaluation_extractor(backend: str):
 def _evaluation_context() -> CategorizationContext:
     """The default areas, from a throwaway database, and the projects the message cases mention."""
     with tempfile.TemporaryDirectory(prefix="pie-eval-") as folder:
-        db = Database(Config(pie_home=folder))
+        # Explicit, or an absolute PIE_DATABASE_PATH would open the real diary.
+        db = Database(Config(pie_home=folder, database_path=Path(folder) / "eval.db"))
         try:
             db.run_migrations()
             areas = AreasService(db).list()

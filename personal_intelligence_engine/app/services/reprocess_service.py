@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from personal_intelligence_engine.app.config import Config
+from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import (
     AuditLogCreate,
     ExtractionResult,
@@ -73,11 +74,22 @@ class ReprocessService:
         old_areas = entry_areas(structured.get("structured_json"))
 
         # Re-run extraction, then keep what humans decided (overrides, edits, review)
-        extraction, preserved = self._preserve_curation(
-            structured,
-            self.extraction.extract(raw_content, private=curation.is_private(structured.get("raw_metadata_json"))),
-            old_tags,
-        )
+        prefix = "reprocess_dry_run:" if dry_run else "reprocess:"
+        try:
+            extracted = self.extraction.extract(
+                raw_content, private=curation.is_private(structured.get("raw_metadata_json"))
+            )
+        except ExtractorError as exc:
+            self.audit.log(AuditLogCreate(
+                raw_entry_id=raw_entry_id,
+                action=AuditAction.EXTRACTION_COMPLETED,
+                actor="system",
+                method=f"{prefix}{self.extraction.provenance().method}",
+                status=AuditStatus.ERROR,
+                error_message=" ".join(str(exc).replace(raw_content, "[redacted input]").split())[:240],
+            ))
+            raise
+        extraction, preserved = self._preserve_curation(structured, extracted, old_tags)
 
         # Validate result; a human approval/rejection is never recomputed
         human_review = self._has_human_review(raw_entry_id)
@@ -108,6 +120,8 @@ class ReprocessService:
                 has_changes = True
 
         if dry_run:
+            if extraction.left_machine:  # nothing else is written, but the text went to a remote AI
+                self.audit.log_extraction(raw_entry_id, extraction, prefix=prefix)
             return {
                 "structured_entry_id": structured_entry_id,
                 "raw_entry_id": raw_entry_id,
@@ -153,69 +167,23 @@ class ReprocessService:
                 changed_fields.append(key)
 
         with self.db.transaction():
-            # Create revision record
-            revision = StructuredEntryRevision(
-                id=str(uuid.uuid4()),
-                structured_entry_id=structured_entry_id,
-                raw_entry_id=raw_entry_id,
-                before_json=json.dumps(before_dict, ensure_ascii=False),
-                after_json=json.dumps(after_dict, ensure_ascii=False),
-                changed_fields_json=json.dumps(changed_fields, ensure_ascii=False),
-                reason="reprocess",
-                actor="system",
-            )
-            self.revisions_repo.create_revision(revision)
-
-            # Update structured entry in DB
-            self.entries_repo.update_structured_entry(
-                structured_entry_id=structured_entry_id,
-                entry_type=extraction.entry_type.value,
-                project=extraction.project,
-                summary=extraction.summary,
-                confidence=extraction.confidence,
-                structured_json=new_payload_str,
-                validation_status=validation_status,
-                updated_at=updated_at,
-            )
-
-            # Update raw entry status
-            raw_status = "processed"
-            if extraction.needs_review and not human_review:
-                raw_status = "needs_review"
-            self.entries_repo.update_raw_entry_status(raw_entry_id, raw_status, updated_at)
-
-            # Log audit logs
-            answered_by = extraction.provenance or self.extraction.provenance()
-
-            self.audit.log(AuditLogCreate(
-                raw_entry_id=raw_entry_id,
-                action=AuditAction.EXTRACTION_COMPLETED,
-                actor="system",
-                method=f"reprocess:{answered_by.method}",
-                model_name=answered_by.model_name,
-                prompt_version=answered_by.prompt_version,
-                status=AuditStatus.SUCCESS,
-            ))
-
-            self.audit.log(AuditLogCreate(
-                raw_entry_id=raw_entry_id,
-                action=AuditAction.VALIDATION_COMPLETED,
-                actor="system",
-                method="reprocess",
-                status=AuditStatus.SUCCESS,
-            ))
-
-            if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
-                self.audit.log(AuditLogCreate(
-                    raw_entry_id=raw_entry_id,
-                    action=AuditAction.LOW_CONFIDENCE,
-                    actor="system",
+            # The AI may have taken a minute, outside any transaction: whatever a person
+            # changed meanwhile wins, and this result, computed from older data, is dropped.
+            changed_meanwhile = self.entries_repo.get_entry_detail(structured_entry_id) != structured
+            if changed_meanwhile:
+                self.audit.log_extraction(
+                    raw_entry_id,
+                    extraction,
+                    prefix=prefix,
                     status=AuditStatus.WARNING,
-                    error_message=(
-                        f"Confidence {extraction.confidence:.2f} below "
-                        f"threshold {LOW_CONFIDENCE_THRESHOLD}"
-                    ),
-                ))
+                    error_message="Result dropped: the entry changed while it was being reprocessed.",
+                )
+            else:
+                self._save(
+                    before_dict, after_dict, changed_fields, extraction, prefix=prefix, human_review=human_review
+                )
+        if changed_meanwhile:
+            raise ValueError(f"Entry '{structured_entry_id}' changed while it was being reprocessed; run it again.")
 
         updated_structured_entry = self.entries_repo.get_structured_entry(structured_entry_id)
         if updated_structured_entry is None:
@@ -233,6 +201,72 @@ class ReprocessService:
             "dry_run": False,
             **projection,
         }
+
+    def _save(
+        self,
+        before: dict[str, Any],
+        after: dict[str, Any],
+        changed_fields: list[str],
+        extraction: ExtractionResult,
+        *,
+        prefix: str,
+        human_review: bool,
+    ) -> None:
+        """Write the revision, the entry and the audit logs (inside the caller's transaction)."""
+        raw_entry_id = after["raw_entry_id"]
+        # Create revision record
+        revision = StructuredEntryRevision(
+            id=str(uuid.uuid4()),
+            structured_entry_id=after["id"],
+            raw_entry_id=raw_entry_id,
+            before_json=json.dumps(before, ensure_ascii=False),
+            after_json=json.dumps(after, ensure_ascii=False),
+            changed_fields_json=json.dumps(changed_fields, ensure_ascii=False),
+            reason="reprocess",
+            actor="system",
+        )
+        self.revisions_repo.create_revision(revision)
+
+        # Update structured entry in DB
+        self.entries_repo.update_structured_entry(
+            structured_entry_id=after["id"],
+            entry_type=extraction.entry_type.value,
+            project=extraction.project,
+            summary=extraction.summary,
+            confidence=extraction.confidence,
+            structured_json=after["structured_json"],
+            validation_status=after["validation_status"],
+            updated_at=after["updated_at"],
+        )
+
+        # Update raw entry status
+        raw_status = "processed"
+        if extraction.needs_review and not human_review:
+            raw_status = "needs_review"
+        self.entries_repo.update_raw_entry_status(raw_entry_id, raw_status, after["updated_at"])
+
+        # Log audit logs
+        self.audit.log_extraction(raw_entry_id, extraction, prefix=prefix)
+
+        self.audit.log(AuditLogCreate(
+            raw_entry_id=raw_entry_id,
+            action=AuditAction.VALIDATION_COMPLETED,
+            actor="system",
+            method="reprocess",
+            status=AuditStatus.SUCCESS,
+        ))
+
+        if extraction.confidence < LOW_CONFIDENCE_THRESHOLD:
+            self.audit.log(AuditLogCreate(
+                raw_entry_id=raw_entry_id,
+                action=AuditAction.LOW_CONFIDENCE,
+                actor="system",
+                status=AuditStatus.WARNING,
+                error_message=(
+                    f"Confidence {extraction.confidence:.2f} below "
+                    f"threshold {LOW_CONFIDENCE_THRESHOLD}"
+                ),
+            ))
 
     def _preserve_curation(
         self,

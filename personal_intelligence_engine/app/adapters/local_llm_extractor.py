@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from personal_intelligence_engine.app.adapters.loopback import is_local_url, open_url
+from personal_intelligence_engine.app.adapters.loopback import is_cloud_model, is_local_url, open_url
 from personal_intelligence_engine.app.domain.errors import ExtractorError
 from personal_intelligence_engine.app.domain.schemas import ExtractionResult
 
@@ -198,7 +198,12 @@ class LocalLLMExtractor:
     ) -> None:
         self.base_url = self._validate_base_url(base_url, allow_remote=allow_remote)
         # PIE_ALLOW_REMOTE_OLLAMA can point to another machine: then the text leaves this one.
-        self.remote = not is_local_url(self.base_url)
+        self.remote = not is_local_url(self.base_url) or is_cloud_model(model)
+        if is_cloud_model(model) and not allow_remote:
+            raise LocalLLMConfigurationError(
+                "PIE_OLLAMA_MODEL is a cloud model, so the text would leave this machine. "
+                "Set PIE_ALLOW_REMOTE_OLLAMA=true to accept that."
+            )
         self.model = model.strip()
         self.model_name = self.model
         self.timeout_seconds = timeout_seconds

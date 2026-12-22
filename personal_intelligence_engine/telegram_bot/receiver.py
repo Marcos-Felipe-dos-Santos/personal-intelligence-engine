@@ -5,30 +5,43 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime
 
 from personal_intelligence_engine.app.main import PIEApp
+from personal_intelligence_engine.app.services.curation import is_only_private_mark, is_private_text
 from personal_intelligence_engine.telegram_bot import texts
 from personal_intelligence_engine.telegram_bot.api import Keyboard, TelegramAPI, TelegramError
-from personal_intelligence_engine.telegram_bot.corrections import Corrections
+from personal_intelligence_engine.telegram_bot.corrections import CHANNEL, Corrections
 from personal_intelligence_engine.telegram_bot.lookups import Lookups
 
 logger = logging.getLogger(__name__)
 
-CHANNEL = "telegram"
 POLL_SECONDS = 25
+# Telegram splits texts at 4096 UTF-16 units, sometimes earlier, at a line break.
+_MAYBE_SPLIT_UNITS = 3000
+_SPLIT_SECONDS = 60
+_ANNOUNCED_SECONDS = 10 * 60
 
 
 class Receiver:
     MAX_FAILURES = 5
 
     def __init__(
-        self, api: TelegramAPI, app: PIEApp, *, allowed_user_id: int, wake_worker: threading.Event | None = None
+        self,
+        api: TelegramAPI,
+        app: PIEApp,
+        *,
+        allowed_user_id: int,
+        wake_worker: threading.Event | None = None,
+        answering: threading.RLock | None = None,
     ) -> None:
         self._api = api
         self._app = app
         self._allowed = allowed_user_id
         self._wake_worker = wake_worker or threading.Event()
+        # Shared with the worker, so a quick result waits for the "saved" message it will replace.
+        self._answering = answering or threading.RLock()
         self._corrections = Corrections(api, app)
         self._lookups = Lookups(app)
         # Asking for updates from `offset` confirms the ones before it. A new
@@ -99,20 +112,50 @@ class Receiver:
             for answer, keyboard in self._lookups.answer(text):
                 self._say(chat_id, answer, reply_to=message_id, keyboard=keyboard)
         else:
-            self._capture(chat_id, message_id, text)
+            self._capture(message, text)
 
     def _on_edit(self, message: dict) -> None:
-        self._say(message["chat"]["id"], texts.EDITED, reply_to=message["message_id"])
+        external_id = self._external_id(message)
+        if self._app.captures_repo.find(CHANNEL, external_id) is None:
+            answer = texts.EDITED_UNSAVED
+        elif is_private_text(message.get("text") or ""):
+            in_time = self._app.captures.make_private(CHANNEL, external_id)
+            answer = texts.PRIVATE_IN_TIME if in_time else texts.PRIVATE_LATE
+        else:
+            answer = texts.EDITED
+        self._say(message["chat"]["id"], answer, reply_to=message["message_id"])
 
-    def _capture(self, chat_id: int, message_id: int, text: str) -> None:
-        reply = {"chat_id": chat_id, "message_id": message_id}
-        captured = self._app.captures.capture(
-            text, channel=CHANNEL, external_id=f"{chat_id}:{message_id}", reply=reply
-        )
-        if captured.created:
-            answer_id = self._say(chat_id, texts.SAVED, reply_to=message_id)
-            if answer_id is not None:
-                self._app.captures_repo.set_reply(captured.raw_entry_id, "answer_id", answer_id)
+    def _external_id(self, message: dict) -> str:
+        # Each bot numbers its messages from the start, so the bot is part of the id.
+        return f"{self._api.bot_id}:{message['chat']['id']}:{message['message_id']}"
+
+    def _capture(self, message: dict, text: str) -> None:
+        chat_id, message_id = message["chat"]["id"], message["message_id"]
+        sent_at = message.get("date") or int(time.time())
+        channel = self._app.captures_repo
+        if is_only_private_mark(text):
+            channel.set_private_until(CHANNEL, sent_at + _ANNOUNCED_SECONDS)
+            self._say(chat_id, texts.PRIVATE_NEXT, reply_to=message_id)
+            return
+        with self._answering:
+            # The text and what it means for the next message are saved together.
+            with self._app.db.transaction():
+                covered_until = channel.private_until(CHANNEL)
+                private = is_private_text(text) or (covered_until is not None and sent_at <= covered_until)
+                captured = self._app.captures.capture(
+                    text,
+                    channel=CHANNEL,
+                    external_id=self._external_id(message),
+                    reply={"chat_id": chat_id, "message_id": message_id},
+                    private=private,
+                )
+                if captured.created:
+                    goes_on = private and len(text.encode("utf-16-le")) // 2 >= _MAYBE_SPLIT_UNITS
+                    channel.set_private_until(CHANNEL, sent_at + _SPLIT_SECONDS if goes_on else None)
+            if captured.created:
+                answer_id = self._say(chat_id, texts.SAVED, reply_to=message_id)
+                if answer_id is not None:
+                    self._app.captures_repo.set_reply(captured.raw_entry_id, "answer_id", answer_id)
         self._wake_worker.set()
 
     def _say(

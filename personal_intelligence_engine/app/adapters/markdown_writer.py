@@ -14,6 +14,7 @@ from personal_intelligence_engine.app.domain.schemas import (
 )
 from personal_intelligence_engine.app.domain.taxonomy import entry_areas, entry_types
 from personal_intelligence_engine.app.domain.types import LOW_CONFIDENCE_THRESHOLD
+from personal_intelligence_engine.storage.diary_marker import DIARY_MARKER
 
 
 class MarkdownWriter:
@@ -124,6 +125,7 @@ class MarkdownWriter:
         # Entry ID reference
         lines.append("---")
         lines.append(f"*Entry ID: `{entry.id}`*")
+        lines.append(DIARY_MARKER)
         lines.append("")
 
         return "\n".join(lines)

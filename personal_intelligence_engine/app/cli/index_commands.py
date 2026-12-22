@@ -16,7 +16,7 @@ from personal_intelligence_engine.app.config import Config
 from personal_intelligence_engine.index.database import open_index_database
 from personal_intelligence_engine.index.evaluation import EvaluationReport, evaluate, evaluate_corpus, load_questions
 from personal_intelligence_engine.index.health import rebuild_fts
-from personal_intelligence_engine.index.ingest import ingest_folder
+from personal_intelligence_engine.index.ingest import ingest_folder, remove_source
 from personal_intelligence_engine.index.search import DEFAULT_TOP_K, MAX_TOP_K, search_docs
 from personal_intelligence_engine.index.sources.folder import DEFAULT_MAX_BYTES, DEFAULT_STABILITY_SECONDS
 from personal_intelligence_engine.storage.fts import MATCH_ANY
@@ -73,10 +73,44 @@ def _refuse_diary_folders(config: Config, folder: Path) -> None:
     for diary in (config.notes_dir, config.reports_dir, config.export_dir, config.backup_dir):
         private = diary.resolve()
         if target.is_relative_to(private) or private.is_relative_to(target):
+            removed = _remove_sources_at(config, target)
             raise click.ClickException(
                 f"{target} contains or belongs to the diary ({private}). "
                 "The document index is always open to Claude, so the diary cannot go in it."
+                + (f" It had been indexed before: {removed} documents were removed from the index." if removed else "")
             )
+
+
+def _remove_sources_at(config: Config, folder: Path) -> int:
+    """Take out what an older version indexed from a folder that is now refused."""
+    if not config.index_database_path.exists():
+        return 0
+    db = open_index_database(config.index_database_path)
+    try:
+        db.run_migrations()
+        sources = db.fetchall("SELECT id, root FROM sources WHERE root IS NOT NULL;")
+        return sum(remove_source(db, row["id"]) for row in sources if Path(row["root"]) == folder)
+    finally:
+        db.close()
+
+
+@index_group.command(name="remove")
+@click.argument("source_name")
+def index_remove(source_name: str) -> None:
+    """Forget a source: its documents leave the index; the files stay where they are."""
+    config = Config()
+    if not config.index_database_path.exists():
+        raise click.ClickException(f"No index yet at {config.index_database_path}.")
+    db = open_index_database(config.index_database_path)
+    try:
+        db.run_migrations()
+        source = db.fetchone("SELECT id FROM sources WHERE name = ?;", (source_name,))
+        if source is None:
+            raise click.ClickException(f"No source named '{source_name}'. See 'pie index stats'.")
+        removed = remove_source(db, source["id"])
+    finally:
+        db.close()
+    click.echo(f"[OK] Source '{source_name}' removed from the index ({removed} documents).")
 
 
 @index_group.command(name="stats")
