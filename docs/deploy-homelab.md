@@ -65,7 +65,7 @@ Liste as pastas sincronizadas em `/srv/pie/sources.conf`, uma por linha: nome es
 
 ```text
 # nome      pasta
-obsidian    /srv/sync/obsidian
+notas       /srv/sync/notas
 documentos  /srv/sync/documentos
 ```
 
